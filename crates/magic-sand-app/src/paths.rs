@@ -15,6 +15,7 @@ const EMBED_SHADER_JS: &[u8] = include_bytes!("../../../app/web/shader_renderer.
 const EMBED_APP_JS: &[u8] = include_bytes!("../../../app/web/app.js");
 const EMBED_PROJECTOR_JS: &[u8] = include_bytes!("../../../app/web/projector.js");
 const EMBED_GAME_OVERLAY_JS: &[u8] = include_bytes!("../../../app/web/game_overlay.js");
+const EMBED_LOGO_PNG: &[u8] = include_bytes!("../../../assets/branding/logo-128.png");
 
 // Palettes XML de Magic-Sand-old embarquées dans le binaire.
 pub const EMBED_CLASSIC_XML: &str = include_str!("../../../assets/colorMaps/HeightColorMap.xml");
@@ -30,6 +31,7 @@ pub fn embedded_web_file(rel_path: &str) -> Option<(&'static str, &'static [u8])
         "app.js" => Some(("application/javascript; charset=utf-8", EMBED_APP_JS)),
         "projector.js" => Some(("application/javascript; charset=utf-8", EMBED_PROJECTOR_JS)),
         "game_overlay.js" => Some(("application/javascript; charset=utf-8", EMBED_GAME_OVERLAY_JS)),
+        "logo.png" => Some(("image/png", EMBED_LOGO_PNG)),
         _ => None,
     }
 }

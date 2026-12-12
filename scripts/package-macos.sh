@@ -26,7 +26,17 @@ mkdir -p "${APP_BUNDLE}/Contents/MacOS" \
 cp "${ROOT_DIR}/target/release/magic-sand" "${APP_BUNDLE}/Contents/MacOS/magic-sand"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/magic-sand"
 
-if [[ -f "${ROOT_DIR}/assets/icons/icon.icns" ]]; then
+if [[ -f "${ROOT_DIR}/assets/branding/logo.png" ]] && command -v iconutil >/dev/null 2>&1; then
+    ICONSET="$(mktemp -d)/AppIcon.iconset"
+    mkdir -p "${ICONSET}"
+    for sz in 16 32 64 128 256 512; do
+        sips -z "${sz}" "${sz}" "${ROOT_DIR}/assets/branding/logo.png" --out "${ICONSET}/icon_${sz}x${sz}.png" >/dev/null
+        sz2=$((sz * 2))
+        sips -z "${sz2}" "${sz2}" "${ROOT_DIR}/assets/branding/logo.png" --out "${ICONSET}/icon_${sz}x${sz}@2x.png" >/dev/null
+    done
+    iconutil -c icns "${ICONSET}" -o "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+    rm -rf "$(dirname "${ICONSET}")"
+elif [[ -f "${ROOT_DIR}/assets/icons/icon.icns" ]]; then
     cp "${ROOT_DIR}/assets/icons/icon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
 

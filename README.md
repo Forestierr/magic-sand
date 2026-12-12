@@ -1,10 +1,20 @@
-# Magic Sand v2
+<div align="center">
+  <img src="assets/branding/logo-256.png" alt="Logo Magic Sand v2" width="120" />
+  <h1>Magic Sand v2</h1>
+  <p><strong>Bac à sable topographique en réalité augmentée — multiplateforme (macOS / Linux / Windows) et pensé pour la salle de classe</strong></p>
+  <p>
+    <a href="docs/Guide_Enseignant_Magic_Sand.pdf">📘 Guide Enseignant (PDF imprimable)</a> •
+    <a href="docs/HARDWARE_SETUP.md">🔌 Guide Matériel</a> •
+    <a href="CREDITS.md">❤️ Crédits</a>
+  </p>
+  <img src="assets/branding/cover.jpg" alt="Magic Sand v2 en classe" width="100%" style="border-radius:12px;" />
+</div>
+
+<br />
 
 Réécriture moderne, multiplateforme (**macOS**, **Windows**, **Linux**) et **ultra-simple à utiliser** du projet [Magic-Sand](https://github.com/thomwolf/Magic-Sand) (bac à sable en réalité augmentée avec **Kinect Xbox 360** et vidéoprojecteur).
 
 > **Objectif** : permettre à une enseignante (sans connaissances informatiques) de brancher le matériel sur son Mac en classe, de double-cliquer sur l'application et d'animer ses séances de géographie et de sciences avec ses élèves en toute autonomie.
-
-📘 **[Télécharger le Guide Enseignant imprimable (PDF)](docs/Guide_Enseignant_Magic_Sand.pdf)** *(branchements, calibration, jeux, dépannage express)*
 
 ---
 

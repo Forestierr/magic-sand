@@ -311,34 +311,51 @@ def draw_wiring_diagram(ctx, x, y, w, h):
 
 
 def page_1(ctx):
-    # Bandeau titre
+    # Bandeau titre avec logo intégré
     draw_card(ctx, MARGIN, 30, CONTENT_W, 86, fill=C_NAVY, stroke=None, radius=14)
-    # Petit accent topographique à droite du bandeau
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    logo_path = os.path.join(root, "assets", "branding", "logo-256.png")
+    text_x = MARGIN + 22
+    if os.path.exists(logo_path):
+        logo_surf = cairo.ImageSurface.create_from_png(logo_path)
+        lw = logo_surf.get_width()
+        lh = logo_surf.get_height()
+        target = 62.0
+        ctx.save()
+        ctx.translate(MARGIN + 16, 42)
+        ctx.scale(target / lw, target / lh)
+        ctx.set_source_surface(logo_surf, 0, 0)
+        ctx.paint()
+        ctx.restore()
+        text_x = MARGIN + 92
+
+    # Petit accent topographique discret à droite du bandeau
     ctx.save()
-    rounded_rect(ctx, MARGIN + CONTENT_W - 140, 30, 140, 86, 14)
+    rounded_rect(ctx, MARGIN + CONTENT_W - 125, 30, 125, 86, 14)
     ctx.clip()
     for i, col in enumerate([(0.05, 0.45, 0.72), (0.09, 0.65, 0.85), (0.16, 0.65, 0.36), (0.85, 0.72, 0.42)]):
-        ctx.set_source_rgba(*col, 0.28)
-        ctx.arc(MARGIN + CONTENT_W - 25, 118, 95 - i * 18, math.pi, 2 * math.pi)
+        ctx.new_path()
+        ctx.set_source_rgba(*col, 0.22)
+        ctx.arc(MARGIN + CONTENT_W - 15, 118, 88 - i * 16, math.pi, 2 * math.pi)
         ctx.fill()
     ctx.restore()
 
     draw_markup(
         ctx,
-        MARGIN + 22,
+        text_x,
         44,
-        CONTENT_W - 120,
+        CONTENT_W - (text_x - MARGIN) - 60,
         "<b>Magic Sand v2 — Guide Enseignant</b>",
-        font="Sans 20",
+        font="Sans 19",
         color=C_WHITE,
     )
     draw_markup(
         ctx,
-        MARGIN + 22,
-        74,
-        CONTENT_W - 120,
+        text_x,
+        72,
+        CONTENT_W - (text_x - MARGIN) - 60,
         "Mode d'emploi simple pour installer, brancher et animer le bac à sable topographique en classe",
-        font="Sans 10",
+        font="Sans 9.6",
         color=(0.78, 0.88, 0.96),
     )
 
