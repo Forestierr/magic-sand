@@ -7,11 +7,13 @@
 - [x] Outil CLI `kinect-test` (capture image RGB + image de profondeur colorisée & 16 bits + mode `--mock`)
 - [x] Validation matérielle sur la Kinect 1414 réelle (RGB + profondeur enregistrée 640×480 en 0,83 s)
 
-## Phase 1 — Traitement & Rendu Topographique (V0 fonctionnelle)
-- [ ] Portage du filtre temporel + spatial + inpainting de `Magic-Sand-old` dans `sand-core`
-- [ ] Simulateur de bac à sable virtuel (pour tester sans Kinect)
-- [ ] Initialisation de l'application desktop **Tauri v2** (2 fenêtres : Contrôle + Projecteur)
-- [ ] Shaders **WebGL2** : rendu topographique, courbes de niveau, palettes de couleurs (`assets/colorMaps/`)
+## Phase 1 — Traitement & Rendu Topographique (terminée)
+- [x] Flux continu `KinectStream` (thread dédié + reconnexion auto + compteur FPS)
+- [x] Portage du filtre temporel + spatial + inpainting + gradients de `Magic-Sand-old` dans `sand-core`
+- [x] Ajustement du plan de base par moindres carrés (`BasePlane`) + solveur DLT 3D→2D
+- [x] Simulateur de bac à sable virtuel interactif (sculpter / creuser sans Kinect)
+- [x] Application temps réel 2 fenêtres (Contrôle Enseignant `/` + Projecteur plein écran WebGL2 `/projector`)
+- [x] Shaders **WebGL2** : rendu topographique, courbes de niveau majeures/mineures, relief ombré 3D, palettes XML `Magic-Sand-old` + thèmes classe, mire 4 coins déplaçables
 
 ## Phase 2 — Calibration & UX « Salle de classe » (V1 utilisable à l'école)
 - [ ] Assistant de calibration pas-à-pas en français (zone du bac + calibration projecteur/Kinect + secours manuel 4 coins)

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/kinect-freenect",
     "crates/sand-core",
+    "crates/magic-sand-app",
     "tools/kinect-test",
 ]
 

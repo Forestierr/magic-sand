@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Magic Sand v2 — Contrôle Enseignant</title>
+    <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span>Magic Sand</span>
+            <span class="brand-badge">v2</span>
+        </div>
+
+        <div class="status-pills">
+            <div class="pill" title="État de la caméra Kinect 360">
+                <span class="dot" id="dotKinect"></span>
+                <span id="txtKinect">Connexion...</span>
+            </div>
+            <div class="pill" title="Source de profondeur active">
+                <span class="dot" id="dotSource"></span>
+                <span id="txtSource">Source</span>
+            </div>
+            <div class="pill" title="État de calibration du sol plat">
+                <span class="dot" id="dotPlane"></span>
+                <span id="txtPlane">Sol non calibré</span>
+            </div>
+        </div>
+
+        <button class="btn primary" id="btnOpenProjector">
+            Ouvrir la fenêtre Projecteur ↗
+        </button>
+    </header>
+
+    <main class="layout">
+        <!-- Zone aperçu temps réel -->
+        <section class="stage-card">
+            <div class="stage-toolbar">
+                <div class="seg-group" id="viewTabs">
+                    <button class="seg-btn active" data-view="topo">Topographie</button>
+                    <button class="seg-btn" data-view="rgb">Caméra RGB</button>
+                    <button class="seg-btn" data-view="depth">Profondeur</button>
+                </div>
+
+                <div class="btn-row" style="flex: 0 0 auto;">
+                    <button class="btn small" id="btnDrawRoi" title="Cliquer-glisser pour délimiter la zone du bac à sable">
+                        Délimiter le bac (ROI)
+                    </button>
+                    <button class="btn small" id="btnResetRoi" title="Utiliser toute l'image de la Kinect">
+                        Toute l'image
+                    </button>
+                </div>
+            </div>
+
+            <div class="viewport-wrap" id="viewportWrap">
+                <canvas id="glCanvas"></canvas>
+                <canvas id="rgbCanvas" class="hidden"></canvas>
+                <canvas id="overlayCanvas"></canvas>
+            </div>
+
+            <div class="stage-footer">
+                <span id="txtHint">Survolez la carte pour lire l'altitude.</span>
+                <span id="txtCursorElev">Altitude : —</span>
+            </div>
+
+            <!-- Outils bac virtuel (affichés uniquement en mode simulateur) -->
+            <div class="btn-row hidden" id="simTools">
+                <button class="btn small" id="btnSimReset">Réinitialiser le paysage</button>
+                <button class="btn small" id="btnSimFlatten">Aplatir le sable</button>
+                <span style="font-size:0.82rem; color:var(--muted); align-self:center;">
+                    Bac virtuel : clic gauche = élever • clic droit = creuser
+                </span>
+            </div>
+        </section>
+
+        <!-- Panneau de contrôle (Classe + Avancé) -->
+        <aside class="sidebar">
+            <!-- Mode Projection -->
+            <div class="card">
+                <h2>Projection sur le bac</h2>
+                <div class="mode-grid">
+                    <button class="btn" data-proj="topo">▶ Lancer (Topo)</button>
+                    <button class="btn" data-proj="pause_black">⏸ Pause (Noir)</button>
+                    <button class="btn" data-proj="setup_white">⬜ Réglage (Blanc)</button>
+                    <button class="btn" data-proj="calibration_grid">▦ Mire (4 coins)</button>
+                </div>
+                <button class="btn success" id="btnCalibratePlane">
+                    Calibrer le sol plat (plan de base)
+                </button>
+            </div>
+
+            <!-- Réglages rapides Classe -->
+            <div class="card">
+                <h2>Réglages rapides</h2>
+
+                <div class="control-row">
+                    <div class="control-header">
+                        <span>Niveau de l'eau</span>
+                        <strong id="valSeaLevel">0 mm</strong>
+                    </div>
+                    <input type="range" id="rngSeaLevel" min="-200" max="200" step="1" value="0" />
+                </div>
+
+                <label class="toggle-row">
+                    <span>Courbes de niveau</span>
+                    <input type="checkbox" id="chkContours" checked />
+                </label>
+
+                <div class="control-row">
+                    <div class="control-header">
+                        <span>Espacement des courbes</span>
+                        <strong id="valContourInterval">20 mm</strong>
+                    </div>
+                    <input type="range" id="rngContourInterval" min="5" max="80" step="5" value="20" />
+                </div>
+
+                <label class="toggle-row">
+                    <span>Relief ombré 3D</span>
+                    <input type="checkbox" id="chkHillshade" checked />
+                </label>
+            </div>
+
+            <!-- Palettes / Thèmes -->
+            <div class="card">
+                <h2>Thème visuel</h2>
+                <div class="theme-list" id="themeList"></div>
+            </div>
+
+            <!-- Réglages avancés (100 % des paramètres de Magic-Sand-old) -->
+            <details class="card">
+                <summary>Réglages avancés (Kinect & Filtrage)</summary>
+                <div class="advanced-body">
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Source vidéo</span>
+                        </div>
+                        <div class="seg-group" id="sourceTabs" style="width:100%;">
+                            <button class="seg-btn active" data-source="auto" style="flex:1;">Auto</button>
+                            <button class="seg-btn" data-source="kinect" style="flex:1;">Kinect</button>
+                            <button class="seg-btn" data-source="virtual" style="flex:1;">Virtuel</button>
+                        </div>
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Lissage temporel (images)</span>
+                            <strong id="valAvgSlots">12</strong>
+                        </div>
+                        <input type="range" id="rngAvgSlots" min="1" max="30" step="1" value="12" />
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Plafond de détection (ignore les mains)</span>
+                            <strong id="valCeiling">450 mm</strong>
+                        </div>
+                        <input type="range" id="rngCeiling" min="0" max="1500" step="10" value="450" />
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Plage d'altitude (± mm)</span>
+                            <strong id="valElevRange">±220 mm</strong>
+                        </div>
+                        <input type="range" id="rngElevRange" min="60" max="400" step="10" value="220" />
+                    </div>
+
+                    <label class="toggle-row">
+                        <span>Filtre spatial (lissage doux)</span>
+                        <input type="checkbox" id="chkSpatial" checked />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Réaction rapide (follow big changes)</span>
+                        <input type="checkbox" id="chkBigChange" checked />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Comblement des trous (inpainting)</span>
+                        <input type="checkbox" id="chkInpaint" checked />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Filtrage pleine image</span>
+                        <input type="checkbox" id="chkFullFrame" checked />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Miroir horizontal (projecteur)</span>
+                        <input type="checkbox" id="chkFlipX" />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Miroir vertical (projecteur)</span>
+                        <input type="checkbox" id="chkFlipY" />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Cadre ROI visible sur projecteur</span>
+                        <input type="checkbox" id="chkShowRoi" />
+                    </label>
+
+                    <div class="btn-row">
+                        <button class="btn small" id="btnResetQuad">Réinit. 4 coins</button>
+                        <button class="btn small" id="btnSaveSettings">Sauvegarder</button>
+                        <button class="btn small" id="btnResetAll">Par défaut</button>
+                    </div>
+                </div>
+            </details>
+        </aside>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -52,7 +52,17 @@ magic-sand-v2/
    ```
    *(Puis débranchez et rebranchez le câble USB de la Kinect pour appliquer les nouvelles permissions.)*
 
-2. **Tester la capture RGB + Profondeur avec votre Kinect** :
+2. **Lancer l'application Magic Sand v2 en temps réel** :
+   ```bash
+   cargo run --release -p magic-sand-app
+   ```
+   Puis ouvrez dans votre navigateur :
+   - **Interface Enseignant** : `http://127.0.0.1:8765/`
+   - **Fenêtre Projecteur** : cliquez sur **« Ouvrir la fenêtre Projecteur »** (ou `http://127.0.0.1:8765/projector`), glissez-la sur l'écran du vidéoprojecteur et appuyez sur **`F`** (plein écran).
+
+   *(Pour tester sans Kinect branchée : `cargo run --release -p magic-sand-app -- --mock`.)*
+
+3. **Tester uniquement la capture brute Kinect (outil CLI `kinect-test`)** :
    ```bash
    cargo run -p kinect-test
    ```
@@ -60,11 +70,6 @@ magic-sand-v2/
    - `output/kinect_rgb.png` : image couleur `640×480`
    - `output/kinect_depth_color.png` : carte de profondeur colorisée (topographie visuelle)
    - `output/kinect_depth_raw16.png` : carte de profondeur brute en niveaux de gris 16 bits (valeurs en millimètres)
-
-3. **Tester sans Kinect branchée (mode simulateur)** :
-   ```bash
-   cargo run -p kinect-test --no-default-features -- --mock
-   ```
 
 ---
 

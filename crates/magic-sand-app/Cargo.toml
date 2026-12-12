@@ -1,0 +1,18 @@
+[package]
+name = "magic-sand-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Application temps réel Magic Sand v2 (serveur HTTP/WebSocket + moteur topographique Kinect)"
+
+[[bin]]
+name = "magic-sand"
+path = "src/main.rs"
+
+[features]
+default = ["freenect"]
+freenect = ["kinect-freenect/freenect"]
+
+[dependencies]
+kinect-freenect = { path = "../kinect-freenect", default-features = false }
+sand-core = { path = "../sand-core" }

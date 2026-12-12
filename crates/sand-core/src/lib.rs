@@ -1,12 +1,23 @@
 //! Cœur algorithmique de Magic Sand v2 (indépendant du matériel et de l'interface).
 //!
-//! Contient pour la Phase 0 :
-//! - Statistiques sur les cartes de profondeur (`DepthStats`)
-//! - Colorisation topographique (`colorize_depth_topographic`)
-//! - Générateur de scène synthétique (`generate_mock_scene`) pour tester sans Kinect
-//!
-//! Accueillera en Phase 1/2 : le filtrage temporel/spatial (porté de `KinectGrabber`)
-//! et la calibration 3D->2D (portée de `KinectProjectorCalibration`).
+//! Modules :
+//! - `filter` : filtrage temporel, spatial, inpainting et champ de gradients (porté de `KinectGrabber`)
+//! - `plane` : ajustement du plan de base du bac à sable et calcul d'élévation en mm
+//! - `calibration` : coins projecteur + solveur DLT 3D→2D (porté de `KinectProjectorCalibration`)
+//! - `colormap` : chargement des palettes XML `Magic-Sand-old` et thèmes classe
+//! - `simulator` : bac à sable virtuel interactif (pour tester sans Kinect)
+
+pub mod calibration;
+pub mod colormap;
+pub mod filter;
+pub mod plane;
+pub mod simulator;
+
+pub use calibration::{project_dlt, solve_dlt_3d_to_2d, QuadCorners};
+pub use colormap::{builtin_colormaps, ColorMap, ColorStop};
+pub use filter::{DepthFilter, FilterConfig, Roi};
+pub use plane::BasePlane;
+pub use simulator::VirtualSandbox;
 
 /// Statistiques calculées sur une carte de profondeur (`0` = pixel invalide).
 #[derive(Debug, Clone, Copy, PartialEq)]

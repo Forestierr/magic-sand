@@ -3,8 +3,10 @@
 pub mod error;
 #[cfg(feature = "freenect")]
 mod ffi;
+pub mod stream;
 
 pub use error::KinectError;
+pub use stream::{KinectStream, StreamSnapshot, StreamStatus};
 
 /// Largeur standard des flux VGA de la Kinect Xbox 360.
 pub const KINECT_WIDTH: u32 = 640;
@@ -122,13 +124,13 @@ pub fn device_count() -> Result<usize, KinectError> {
 }
 
 #[cfg(feature = "freenect")]
-struct CallbackState {
-    rgb_buf: Vec<u8>,
-    rgb_timestamp: u32,
-    rgb_count: usize,
-    depth_buf: Vec<u16>,
-    depth_timestamp: u32,
-    depth_count: usize,
+pub(crate) struct CallbackState {
+    pub(crate) rgb_buf: Vec<u8>,
+    pub(crate) rgb_timestamp: u32,
+    pub(crate) rgb_count: usize,
+    pub(crate) depth_buf: Vec<u16>,
+    pub(crate) depth_timestamp: u32,
+    pub(crate) depth_count: usize,
 }
 
 #[cfg(feature = "freenect")]
@@ -174,9 +176,9 @@ unsafe extern "C" fn depth_callback(
 /// Connexion active vers une Kinect Xbox 360.
 #[cfg(feature = "freenect")]
 pub struct KinectDevice {
-    ctx: *mut ffi::freenect_context,
+    pub(crate) ctx: *mut ffi::freenect_context,
     dev: *mut ffi::freenect_device,
-    state: *mut CallbackState,
+    pub(crate) state: *mut CallbackState,
     config: KinectConfig,
     motor_enabled: bool,
     streaming: bool,
