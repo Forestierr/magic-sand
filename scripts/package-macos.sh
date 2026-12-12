@@ -104,6 +104,9 @@ echo "[5/5] Création de l'image disque ${DMG_NAME}..."
 STAGING="$(mktemp -d)"
 cp -R "${APP_BUNDLE}" "${STAGING}/"
 ln -s /Applications "${STAGING}/Applications"
+if [[ -f "${ROOT_DIR}/docs/Guide_Enseignant_Magic_Sand.pdf" ]]; then
+    cp "${ROOT_DIR}/docs/Guide_Enseignant_Magic_Sand.pdf" "${STAGING}/Guide Enseignant Magic Sand.pdf"
+fi
 hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGING}" -ov -format UDZO "${DMG_PATH}"
 rm -rf "${STAGING}"
 

@@ -20,6 +20,10 @@ cp "${ROOT_DIR}/target/release/magic-sand" "${PKG_DIR}/magic-sand"
 chmod +x "${PKG_DIR}/magic-sand"
 cp "${ROOT_DIR}/scripts/51-kinect.rules" "${PKG_DIR}/51-kinect.rules"
 cp "${ROOT_DIR}/docs/GUIDE_ENSEIGNANT.md" "${PKG_DIR}/GUIDE_ENSEIGNANT.md"
+if [[ -f "${ROOT_DIR}/docs/Guide_Enseignant_Magic_Sand.pdf" ]]; then
+    cp "${ROOT_DIR}/docs/Guide_Enseignant_Magic_Sand.pdf" "${PKG_DIR}/Guide_Enseignant_Magic_Sand.pdf"
+fi
+cp "${ROOT_DIR}/CREDITS.md" "${PKG_DIR}/CREDITS.md"
 cp "${ROOT_DIR}/LICENSE" "${PKG_DIR}/LICENSE"
 
 cat > "${PKG_DIR}/install-udev.sh" <<'EOF'
