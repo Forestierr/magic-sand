@@ -1,0 +1,46 @@
+# Guide Enseignant — Magic Sand v2 (Utilisation en classe)
+
+Bienvenue dans **Magic Sand** ! Ce guide explique en 2 minutes comment démarrer le bac à sable magique avec vos élèves.
+
+---
+
+## 1. Brancher le matériel
+
+1. Branchez la **prise électrique (12 V)** de la Kinect *(le voyant vert de la Kinect doit s'allumer)*.
+2. Branchez le **câble USB** de la Kinect sur le Mac *(avec un adaptateur USB-C → USB-A direct si votre Mac n'a que des ports USB-C)*.
+3. Branchez le **vidéoprojecteur** sur le Mac et vérifiez dans *Réglages Système → Moniteurs* qu'il est en mode **Écran étendu** (et non en recopie vidéo).
+
+---
+
+## 2. Démarrer l'application (2 clics)
+
+1. Double-cliquez sur l'icône **Magic Sand** dans vos *Applications*.
+   *(Lors de la toute première ouverture sur Mac, faites **Clic droit → Ouvrir**, puis cliquez sur **Ouvrir**. Les fois suivantes, un simple double-clic suffira.)*
+2. Votre navigateur s'ouvre automatiquement sur le **Tableau de bord Magic Sand**.
+3. Vérifiez les 3 voyants en haut :
+   - 🟢 **Kinect 1414** : la caméra fonctionne.
+   - Cliquez sur **« Ouvrir le Projecteur ↗ »**, glissez cette deuxième fenêtre sur l'écran du vidéoprojecteur, puis appuyez sur la touche **`F`** pour la mettre en plein écran → le voyant passe au vert 🟢 **Projecteur connecté**.
+   - 🟢 **Bac calibré** : vos réglages précédents sont rechargés automatiquement !
+
+---
+
+## 3. Si c'est la première installation (ou si le bac a bougé)
+
+Cliquez sur **« Assistant de calibration »** en haut de l'écran et suivez simplement les 4 étapes affichées en français :
+
+1. **Projecteur** : vérifiez que la lumière blanche couvre tout le bac.
+2. **Zone du bac** : tracez un rectangle à la souris autour de l'intérieur du bac.
+3. **Sol plat** : aplatissez le sable, retirez vos mains, et cliquez sur **« Mesurer le sol plat »**.
+4. **Alignement** : cliquez sur **« Calibration auto (4 cibles) »** (3 secondes) ou ajustez les 4 poignées jaunes sur les coins du bac.
+
+Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de recalibrer !
+
+---
+
+## 4. Pendant la séance avec les élèves
+
+- **⏸ Pause (Noir)** (ou touche **`Espace`**) : coupe immédiatement la lumière sur le bac quand vous expliquez une consigne aux élèves.
+- **▶ Lancer (Topo)** : reprend la projection.
+- **Niveau de l'eau** : faites glisser le curseur pour faire monter ou descendre la mer (pratique si les élèves ont déplacé beaucoup de sable).
+- **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Volcan & Lave*, *Banquise*, *Planète Mars*).
+- **Quitter** : en fin de séance, cliquez sur le bouton rouge **« Quitter »** en haut à droite.

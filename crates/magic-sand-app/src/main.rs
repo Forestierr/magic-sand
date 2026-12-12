@@ -1,9 +1,11 @@
-//! Serveur temps réel Magic Sand v2.
+//! Application autonome temps réel Magic Sand v2.
 //!
+//! - Embarque l'interface web + palettes XML directement dans le binaire (100 % autonome pour `.app`/`.dmg`)
+//! - Ouvre automatiquement le tableau de bord enseignant dans le navigateur par défaut
 //! - Diffuse la carte d'élévation filtrée (`640×480` @ 30 Hz) + aperçu RGB (`320×240`) via WebSocket
-//! - Sert l'interface de contrôle (`/`) et la fenêtre projecteur WebGL2 (`/projector`)
-//! - Persiste automatiquement la calibration et les préférences dans `config/settings.json`
+//! - Gère la calibration automatique par 4 cibles lumineuses + sauvegarde automatique des réglages
 
+mod paths;
 mod state;
 mod ws;
 
@@ -22,26 +24,68 @@ use kinect_freenect::{
     KINECT_WIDTH,
 };
 use sand_core::{
-    builtin_colormaps, BasePlane, ColorMap, DepthFilter, QuadCorners, Roi, VirtualSandbox,
+    builtin_colormaps, detect_bright_spot, solve_from_four_spots, BasePlane, ColorMap,
+    DepthFilter, DetectedSpot, QuadCorners, Roi, VirtualSandbox,
 };
 
+use paths::{embedded_web_file, open_in_browser, user_settings_path, EMBED_CLASSIC_XML, EMBED_SANDY_XML};
 use state::{
-    build_state_message, default_settings_path, json_bool, json_f32, json_str, AppSettings,
-    SourceMode,
+    build_state_message, json_bool, json_f32, json_str, AppSettings, ProjectorMode, SourceMode,
 };
 use ws::{compute_accept_key, read_ws_frame, write_ws_binary, write_ws_pong, write_ws_text, WsMessage};
 
-/// Paquet binaire diffusé aux clients WebSocket.
 const PACKET_ELEVATION_I16: u8 = 0x01;
 const PACKET_RGB_HALF: u8 = 0x02;
 const INVALID_ELEVATION_I16: i16 = i16::MIN;
 
 struct ClientSlot {
+    is_projector: bool,
     want_rgb: Arc<AtomicBool>,
     pending_text: Arc<Mutex<Vec<String>>>,
     pending_elev: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
     pending_rgb: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
     alive: Arc<AtomicBool>,
+}
+
+/// Machine à états pour la calibration automatique par 4 cibles lumineuses.
+struct AutoCalibRunner {
+    step: usize, // 0 = dark, 1..=4 = spots 0..3
+    step_started: Instant,
+    dark_rgb: Option<Vec<u8>>,
+    spots: Vec<DetectedSpot>,
+    prev_mode: ProjectorMode,
+}
+
+impl AutoCalibRunner {
+    fn new(prev_mode: ProjectorMode) -> Self {
+        Self {
+            step: 0,
+            step_started: Instant::now(),
+            dark_rgb: None,
+            spots: Vec::with_capacity(4),
+            prev_mode,
+        }
+    }
+
+    fn current_projector_mode(&self) -> ProjectorMode {
+        match self.step {
+            0 => ProjectorMode::CalibDark,
+            1 => ProjectorMode::CalibSpot0,
+            2 => ProjectorMode::CalibSpot1,
+            3 => ProjectorMode::CalibSpot2,
+            _ => ProjectorMode::CalibSpot3,
+        }
+    }
+
+    fn status_label(&self) -> &'static str {
+        match self.step {
+            0 => "Calibration auto : mesure du fond noir (1/5)...",
+            1 => "Calibration auto : détection cible Haut-Gauche (2/5)...",
+            2 => "Calibration auto : détection cible Haut-Droite (3/5)...",
+            3 => "Calibration auto : détection cible Bas-Droite (4/5)...",
+            _ => "Calibration auto : détection cible Bas-Gauche (5/5)...",
+        }
+    }
 }
 
 struct SharedApp {
@@ -54,40 +98,86 @@ struct SharedApp {
     kinect_connected: bool,
     kinect_fps: f32,
     using_virtual: bool,
+    projector_clients: usize,
     last_filtered_mm: Vec<f32>,
+    last_rgb_full: Option<Vec<u8>>,
     state_dirty: bool,
+    save_dirty_since: Option<Instant>,
     pending_notice: Option<String>,
+    auto_calib: Option<AutoCalibRunner>,
+    shutdown: Arc<AtomicBool>,
 }
 
-fn resolve_dir(candidates: &[&str]) -> PathBuf {
-    for c in candidates {
-        let p = PathBuf::from(c);
-        if p.exists() {
-            return p;
+fn load_all_colormaps() -> Vec<ColorMap> {
+    let mut maps = Vec::new();
+    if let Some(c) = ColorMap::from_xml("classic", "Topographie (Magic-Sand)", EMBED_CLASSIC_XML) {
+        maps.push(c);
+    }
+    if let Some(s) = ColorMap::from_xml("sandy", "Sable naturel (Sandy)", EMBED_SANDY_XML) {
+        maps.push(s);
+    }
+    for extra in builtin_colormaps(None) {
+        if !maps.iter().any(|m| m.id == extra.id) {
+            maps.push(extra);
         }
     }
-    PathBuf::from(candidates[0])
+    maps
+}
+
+fn resolve_dev_web_dir() -> Option<PathBuf> {
+    for c in ["app/web", "../app/web", "../../app/web"] {
+        let p = PathBuf::from(c);
+        if p.join("index.html").exists() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn bind_with_fallback(preferred_port: u16) -> Result<(TcpListener, u16), std::io::Error> {
+    for port in preferred_port..=preferred_port.saturating_add(15) {
+        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
+            return Ok((listener, port));
+        }
+    }
+    TcpListener::bind(("127.0.0.1", 0)).map(|l| {
+        let p = l.local_addr().map(|a| a.port()).unwrap_or(preferred_port);
+        (l, p)
+    })
 }
 
 fn main() {
-    let mut port: u16 = 8765;
+    let mut preferred_port: u16 = 8765;
     let mut force_mock = false;
+    let mut no_browser = false;
+    let mut dev_mode = false;
+    let mut custom_settings_path: Option<PathBuf> = None;
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => {
                 if let Some(p) = args.next().and_then(|v| v.parse::<u16>().ok()) {
-                    port = p;
+                    preferred_port = p;
+                }
+            }
+            "--settings" => {
+                if let Some(p) = args.next() {
+                    custom_settings_path = Some(PathBuf::from(p));
                 }
             }
             "--mock" => force_mock = true,
+            "--no-browser" => no_browser = true,
+            "--dev" => dev_mode = true,
             "-h" | "--help" => {
                 println!(
-                    "Magic Sand v2 — Application temps réel\n\
+                    "Magic Sand v2 — Application temps réel autonome\n\
                      Options :\n\
-                     \x20 --port <port>   Port HTTP/WebSocket local (défaut : 8765)\n\
-                     \x20 --mock          Force le mode Bac Virtuel sans ouvrir la Kinect"
+                     \x20 --port <port>       Port HTTP/WebSocket local (défaut : 8765)\n\
+                     \x20 --mock              Force le mode Bac Virtuel sans ouvrir la Kinect\n\
+                     \x20 --no-browser        N'ouvre pas automatiquement le navigateur au démarrage\n\
+                     \x20 --dev               Sert app/web depuis le disque (rechargement à chaud)\n\
+                     \x20 --settings <path>   Chemin personnalisé du fichier settings.json"
                 );
                 return;
             }
@@ -95,25 +185,24 @@ fn main() {
         }
     }
 
-    let web_dir = resolve_dir(&["app/web", "../app/web", "../../app/web"]);
-    let assets_dir = resolve_dir(&["assets", "../assets", "../../assets"]);
-    let settings_path = default_settings_path();
-
+    let dev_web_dir = if dev_mode { resolve_dev_web_dir() } else { None };
+    let settings_path = custom_settings_path.unwrap_or_else(user_settings_path);
     let mut settings = AppSettings::load_or_default(&settings_path);
     if force_mock {
         settings.source_mode = SourceMode::Virtual;
     }
 
-    let colormaps = builtin_colormaps(Some(&assets_dir));
+    let colormaps = load_all_colormaps();
     let filter = DepthFilter::new(KINECT_WIDTH, KINECT_HEIGHT, settings.filter, settings.roi);
     let simulator = VirtualSandbox::new(KINECT_WIDTH, KINECT_HEIGHT);
+    let shutdown = Arc::new(AtomicBool::new(false));
 
     let shared = Arc::new(Mutex::new(SharedApp {
         settings,
         colormaps,
         filter,
         simulator,
-        settings_path,
+        settings_path: settings_path.clone(),
         kinect_status: if force_mock {
             "Mode bac virtuel".to_string()
         } else {
@@ -122,14 +211,18 @@ fn main() {
         kinect_connected: false,
         kinect_fps: 0.0,
         using_virtual: true,
+        projector_clients: 0,
         last_filtered_mm: vec![0.0; KINECT_PIXELS],
+        last_rgb_full: None,
         state_dirty: true,
+        save_dirty_since: None,
         pending_notice: None,
+        auto_calib: None,
+        shutdown: Arc::clone(&shutdown),
     }));
 
     let clients: Arc<Mutex<Vec<ClientSlot>>> = Arc::new(Mutex::new(Vec::new()));
 
-    // Lance le thread Kinect en arrière-plan (sauf si --mock).
     let kinect_stream = if force_mock {
         None
     } else {
@@ -140,66 +233,103 @@ fn main() {
         }))
     };
 
-    // Thread pipeline 30 Hz (Kinect / Simulateur -> DepthFilter -> BasePlane -> Broadcast WebSocket).
+    // Thread pipeline 30 Hz
     {
         let shared_bg = Arc::clone(&shared);
         let clients_bg = Arc::clone(&clients);
+        let shutdown_bg = Arc::clone(&shutdown);
         thread::Builder::new()
             .name("sand-pipeline".to_string())
-            .spawn(move || run_pipeline_loop(kinect_stream, shared_bg, clients_bg))
+            .spawn(move || run_pipeline_loop(kinect_stream, shared_bg, clients_bg, shutdown_bg))
             .expect("Impossible de lancer le thread pipeline");
     }
 
-    let addr = format!("127.0.0.1:{port}");
-    let listener = TcpListener::bind(&addr).unwrap_or_else(|e| {
-        eprintln!("[ERREUR] Impossible d'écouter sur {addr} : {e}");
+    let (listener, port) = bind_with_fallback(preferred_port).unwrap_or_else(|e| {
+        eprintln!("[ERREUR] Impossible d'ouvrir un port local : {e}");
         std::process::exit(1);
     });
+    let _ = listener.set_nonblocking(true);
 
+    let url = format!("http://127.0.0.1:{port}/");
     println!("=========================================================");
     println!("  Magic Sand v2 est prêt !");
-    println!("  Interface Enseignant : http://{addr}/");
-    println!("  Fenêtre Projecteur   : http://{addr}/projector");
-    println!("  Dossier web          : {}", web_dir.display());
+    println!("  Interface Enseignant : {url}");
+    println!("  Fenêtre Projecteur   : http://127.0.0.1:{port}/projector");
+    println!("  Réglages             : {}", settings_path.display());
+    println!(
+        "  Ressources web       : {}",
+        dev_web_dir
+            .as_ref()
+            .map(|p| format!("disque ({})", p.display()))
+            .unwrap_or_else(|| "embarquées (autonome)".to_string())
+    );
     println!("=========================================================");
-    println!("Appuyez sur Ctrl+C pour arrêter.");
 
-    let mut next_client_id = 1u64;
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                let id = next_client_id;
-                next_client_id += 1;
-                let web_dir_c = web_dir.clone();
+    if !no_browser {
+        open_in_browser(&url);
+    }
+
+    while !shutdown.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _addr)) => {
+                let _ = stream.set_nonblocking(false);
+                let dev_dir_c = dev_web_dir.clone();
                 let shared_c = Arc::clone(&shared);
                 let clients_c = Arc::clone(&clients);
                 thread::spawn(move || {
-                    handle_connection(id, stream, &web_dir_c, shared_c, clients_c);
+                    handle_connection(stream, dev_dir_c.as_deref(), shared_c, clients_c);
                 });
             }
-            Err(e) => eprintln!("Erreur accept TCP : {e}"),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => {
+                eprintln!("Erreur accept TCP : {e}");
+                thread::sleep(Duration::from_millis(50));
+            }
         }
     }
+
+    // Sauvegarde finale avant arrêt propre.
+    if let Ok(app) = shared.lock() {
+        let _ = app.settings.save(&app.settings_path);
+    }
+    println!("Magic Sand v2 arrêté proprement.");
 }
 
 fn run_pipeline_loop(
     kinect_stream: Option<KinectStream>,
     shared: Arc<Mutex<SharedApp>>,
     clients: Arc<Mutex<Vec<ClientSlot>>>,
+    shutdown: Arc<AtomicBool>,
 ) {
     let mut tick = 0u64;
     let mut last_kinect_seq = 0u64;
     let mut last_state_broadcast = Instant::now();
 
-    loop {
+    while !shutdown.load(Ordering::Relaxed) {
         let frame_start = Instant::now();
         tick += 1;
 
         let snap = kinect_stream.as_ref().map(|k| k.snapshot());
 
-        // Produit les paquets binaires + texte à diffuser hors du verrou `clients`.
+        // Compte le nombre réel de fenêtres projecteur connectées.
+        let active_projectors = clients
+            .lock()
+            .map(|list| {
+                list.iter()
+                    .filter(|c| c.is_projector && c.alive.load(Ordering::Relaxed))
+                    .count()
+            })
+            .unwrap_or(0);
+
         let (elev_pkt, rgb_pkt, state_msg) = {
             let mut app = shared.lock().unwrap();
+
+            if app.projector_clients != active_projectors {
+                app.projector_clients = active_projectors;
+                app.state_dirty = true;
+            }
 
             let (k_connected, k_fps, k_status) = match &snap {
                 Some(s) => match &s.status {
@@ -207,7 +337,7 @@ fn run_pipeline_loop(
                     StreamStatus::Searching => (
                         false,
                         0.0,
-                        "Kinect non détectée (vérifiez USB + alim 12V)".to_string(),
+                        "Kinect non détectée (vérifiez câble USB + prise secteur 12 V)".to_string(),
                     ),
                     StreamStatus::Disabled => (
                         false,
@@ -237,12 +367,10 @@ fn run_pipeline_loop(
                 app.state_dirty = true;
             }
 
-            // Met à jour la carte filtrée.
             let mut has_new_depth = false;
             let mut rgb_src: Option<Vec<u8>> = None;
 
             if use_virtual {
-                // En mode virtuel, copie directe + léger filtre spatial si activé.
                 let raw = app.simulator.depth_u16().to_vec();
                 app.last_filtered_mm.resize(KINECT_PIXELS, 0.0);
                 for (dst, &src) in app.last_filtered_mm.iter_mut().zip(raw.iter()) {
@@ -250,7 +378,9 @@ fn run_pipeline_loop(
                 }
                 has_new_depth = true;
                 if tick % 2 == 0 {
-                    rgb_src = Some(app.simulator.rgb_preview().to_vec());
+                    let r = app.simulator.rgb_preview().to_vec();
+                    app.last_rgb_full = Some(r.clone());
+                    rgb_src = Some(r);
                 }
             } else if let Some(ref s) = snap {
                 if s.frame_seq != last_kinect_seq {
@@ -260,15 +390,27 @@ fn run_pipeline_loop(
                         app.last_filtered_mm = filtered;
                         has_new_depth = true;
                     }
-                    if tick % 2 == 0 {
-                        if let Some(ref rgb_frame) = s.rgb {
+                    if let Some(ref rgb_frame) = s.rgb {
+                        app.last_rgb_full = Some(rgb_frame.data.clone());
+                        if tick % 2 == 0 {
                             rgb_src = Some(rgb_frame.data.clone());
                         }
                     }
                 }
             }
 
-            // Encode le paquet d'élévation binaire (640x480 i16 en dixièmes de mm).
+            // Avancement de la calibration automatique par 4 cibles lumineuses si active.
+            step_auto_calib(&mut app);
+
+            // Sauvegarde automatique différée (1,2 s après la dernière modification).
+            if let Some(since) = app.save_dirty_since {
+                if since.elapsed() >= Duration::from_millis(1200) {
+                    let path = app.settings_path.clone();
+                    let _ = app.settings.save(&path);
+                    app.save_dirty_since = None;
+                }
+            }
+
             let elev_pkt = if has_new_depth {
                 let plane = if use_virtual {
                     BasePlane {
@@ -312,7 +454,6 @@ fn run_pipeline_loop(
                 None
             };
 
-            // Encode l'aperçu RGB réduit 2x (320x240) si disponible.
             let rgb_pkt = rgb_src.map(|rgb| {
                 let dw = (KINECT_WIDTH / 2) as usize;
                 let dh = (KINECT_HEIGHT / 2) as usize;
@@ -331,28 +472,30 @@ fn run_pipeline_loop(
                 Arc::new(buf)
             });
 
-            // Diffuse l'état JSON si modifié ou toutes les 500 ms (pour le compteur FPS).
-            let state_msg = if app.state_dirty || last_state_broadcast.elapsed() >= Duration::from_millis(500) {
-                app.state_dirty = false;
-                last_state_broadcast = Instant::now();
-                let notice = app.pending_notice.take();
-                Some(build_state_message(
-                    &app.settings,
-                    &app.colormaps,
-                    &app.kinect_status,
-                    app.kinect_connected,
-                    app.kinect_fps,
-                    app.using_virtual,
-                    notice.as_deref(),
-                ))
-            } else {
-                None
-            };
+            let state_msg =
+                if app.state_dirty || last_state_broadcast.elapsed() >= Duration::from_millis(500) {
+                    app.state_dirty = false;
+                    last_state_broadcast = Instant::now();
+                    let notice = app.pending_notice.take();
+                    let calib_status = app.auto_calib.as_ref().map(|c| c.status_label());
+                    Some(build_state_message(
+                        &app.settings,
+                        &app.colormaps,
+                        &app.kinect_status,
+                        app.kinect_connected,
+                        app.kinect_fps,
+                        app.using_virtual,
+                        app.projector_clients,
+                        calib_status,
+                        notice.as_deref(),
+                    ))
+                } else {
+                    None
+                };
 
             (elev_pkt, rgb_pkt, state_msg)
         };
 
-        // Distribue aux clients connectés (et nettoie les clients déconnectés).
         if let Ok(mut list) = clients.lock() {
             list.retain(|c| c.alive.load(Ordering::Relaxed));
             for c in list.iter() {
@@ -379,17 +522,103 @@ fn run_pipeline_loop(
         }
 
         let elapsed = frame_start.elapsed();
-        let target = Duration::from_millis(33); // ~30 Hz
+        let target = Duration::from_millis(33);
         if elapsed < target {
             thread::sleep(target - elapsed);
         }
     }
 }
 
+fn step_auto_calib(app: &mut SharedApp) {
+    let Some(ref mut runner) = app.auto_calib else {
+        return;
+    };
+
+    // Attend 650 ms par étape pour laisser le projecteur afficher et la Kinect stabiliser l'exposition.
+    if runner.step_started.elapsed() < Duration::from_millis(650) {
+        return;
+    }
+
+    let Some(rgb_now) = app.last_rgb_full.clone() else {
+        let prev = runner.prev_mode;
+        app.auto_calib = None;
+        app.settings.projector_mode = prev;
+        app.pending_notice = Some(
+            "Calibration auto annulée : aucune image RGB reçue de la Kinect.".to_string(),
+        );
+        app.state_dirty = true;
+        return;
+    };
+
+    if runner.step == 0 {
+        runner.dark_rgb = Some(rgb_now);
+        runner.step = 1;
+        runner.step_started = Instant::now();
+        app.settings.projector_mode = runner.current_projector_mode();
+        app.state_dirty = true;
+        return;
+    }
+
+    let dark = runner.dark_rgb.as_ref().unwrap();
+    let spot_idx = runner.step;
+    match detect_bright_spot(dark, &rgb_now, KINECT_WIDTH, KINECT_HEIGHT) {
+        Some(spot) => {
+            runner.spots.push(spot);
+            if runner.spots.len() == 4 {
+                let arr = [
+                    runner.spots[0],
+                    runner.spots[1],
+                    runner.spots[2],
+                    runner.spots[3],
+                ];
+                app.auto_calib = None;
+                if let Some(res) = solve_from_four_spots(arr, KINECT_WIDTH, KINECT_HEIGHT) {
+                    app.settings.roi = res.roi;
+                    app.filter.set_roi(res.roi);
+                    app.settings.quad = QuadCorners {
+                        flip_x: res.flip_x,
+                        flip_y: res.flip_y,
+                        ..QuadCorners::default()
+                    };
+                    app.settings.projector_mode = ProjectorMode::Topo;
+                    let path = app.settings_path.clone();
+                    let _ = app.settings.save(&path);
+                    app.pending_notice = Some(format!(
+                        "Calibration auto réussie ! Zone : {}×{} px (miroir H:{}, V:{}).",
+                        res.roi.width,
+                        res.roi.height,
+                        if res.flip_x { "oui" } else { "non" },
+                        if res.flip_y { "oui" } else { "non" }
+                    ));
+                } else {
+                    app.settings.projector_mode = ProjectorMode::CalibrationGrid;
+                    app.pending_notice = Some(
+                        "Cibles trop proches ou mal alignées : ajustez manuellement les 4 coins jaunes."
+                            .to_string(),
+                    );
+                }
+                app.state_dirty = true;
+            } else {
+                runner.step += 1;
+                runner.step_started = Instant::now();
+                app.settings.projector_mode = runner.current_projector_mode();
+                app.state_dirty = true;
+            }
+        }
+        None => {
+            app.auto_calib = None;
+            app.settings.projector_mode = ProjectorMode::CalibrationGrid;
+            app.pending_notice = Some(format!(
+                "Cible {spot_idx}/4 non détectée (salle trop lumineuse ou projecteur hors champ). Utilisez les 4 coins jaunes à la main !"
+            ));
+            app.state_dirty = true;
+        }
+    }
+}
+
 fn handle_connection(
-    client_id: u64,
     mut stream: TcpStream,
-    web_dir: &Path,
+    dev_web_dir: Option<&Path>,
     shared: Arc<Mutex<SharedApp>>,
     clients: Arc<Mutex<Vec<ClientSlot>>>,
 ) {
@@ -411,14 +640,18 @@ fn handle_connection(
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or("");
     let raw_path = parts.next().unwrap_or("/");
-    let path_only = raw_path.split('?').next().unwrap_or("/");
+    let (path_only, query) = raw_path.split_once('?').unwrap_or((raw_path, ""));
 
     if method != "GET" {
-        let _ = write_http_response(&mut stream, "405 Method Not Allowed", "text/plain", b"Method Not Allowed");
+        let _ = write_http_response(
+            &mut stream,
+            "405 Method Not Allowed",
+            "text/plain",
+            b"Method Not Allowed",
+        );
         return;
     }
 
-    // Détecte une requête de mise à niveau WebSocket sur `/ws`.
     let mut ws_key: Option<String> = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
@@ -430,12 +663,12 @@ fn handle_connection(
 
     if path_only == "/ws" {
         if let Some(key) = ws_key {
-            handle_websocket(client_id, stream, &key, shared, clients);
+            let is_projector = query.split('&').any(|kv| kv == "role=projector");
+            handle_websocket(stream, &key, is_projector, shared, clients);
             return;
         }
     }
 
-    // Routeur de fichiers statiques pour l'interface web (`app/web/`).
     let file_rel = match path_only {
         "/" | "/index.html" => "index.html",
         "/projector" | "/projector.html" => "projector.html",
@@ -447,23 +680,43 @@ fn handle_connection(
         return;
     }
 
-    let file_path = web_dir.join(file_rel);
-    match fs::read(&file_path) {
-        Ok(bytes) => {
-            let content_type = match file_path.extension().and_then(|e| e.to_str()) {
-                Some("html") => "text/html; charset=utf-8",
-                Some("css") => "text/css; charset=utf-8",
-                Some("js") => "application/javascript; charset=utf-8",
-                Some("json") => "application/json; charset=utf-8",
-                Some("svg") => "image/svg+xml",
-                Some("png") => "image/png",
-                _ => "application/octet-stream",
-            };
-            let _ = write_http_response(&mut stream, "200 OK", content_type, &bytes);
+    // En mode --dev, recharge depuis app/web/ ; sinon sert directement les ressources embarquées.
+    if let Some(dir) = dev_web_dir {
+        let file_path = dir.join(file_rel);
+        if let Ok(bytes) = fs::read(&file_path) {
+            let ct = mime_for_path(file_rel);
+            let _ = write_http_response(&mut stream, "200 OK", ct, &bytes);
+            return;
         }
-        Err(_) => {
-            let _ = write_http_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found");
-        }
+    }
+
+    if let Some((ct, bytes)) = embedded_web_file(file_rel) {
+        let _ = write_http_response(&mut stream, "200 OK", ct, bytes);
+    } else {
+        let _ = write_http_response(
+            &mut stream,
+            "404 Not Found",
+            "text/plain; charset=utf-8",
+            b"Not Found",
+        );
+    }
+}
+
+fn mime_for_path(rel: &str) -> &'static str {
+    if rel.ends_with(".html") {
+        "text/html; charset=utf-8"
+    } else if rel.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if rel.ends_with(".js") {
+        "application/javascript; charset=utf-8"
+    } else if rel.ends_with(".json") {
+        "application/json; charset=utf-8"
+    } else if rel.ends_with(".svg") {
+        "image/svg+xml"
+    } else if rel.ends_with(".png") {
+        "image/png"
+    } else {
+        "application/octet-stream"
     }
 }
 
@@ -487,9 +740,9 @@ fn write_http_response(
 }
 
 fn handle_websocket(
-    client_id: u64,
     mut stream: TcpStream,
     client_key: &str,
+    is_projector: bool,
     shared: Arc<Mutex<SharedApp>>,
     clients: Arc<Mutex<Vec<ClientSlot>>>,
 ) {
@@ -513,7 +766,6 @@ fn handle_websocket(
     let pending_rgb = Arc::new(Mutex::new(None));
     let alive = Arc::new(AtomicBool::new(true));
 
-    // Envoie immédiatement l'état courant au nouveau client.
     if let Ok(app) = shared.lock() {
         let initial = build_state_message(
             &app.settings,
@@ -522,6 +774,8 @@ fn handle_websocket(
             app.kinect_connected,
             app.kinect_fps,
             app.using_virtual,
+            app.projector_clients + usize::from(is_projector),
+            app.auto_calib.as_ref().map(|c| c.status_label()),
             None,
         );
         if write_ws_text(&mut stream, &initial).is_err() {
@@ -531,6 +785,7 @@ fn handle_websocket(
 
     if let Ok(mut list) = clients.lock() {
         list.push(ClientSlot {
+            is_projector,
             want_rgb: Arc::clone(&want_rgb),
             pending_text: Arc::clone(&pending_text),
             pending_elev: Arc::clone(&pending_elev),
@@ -540,7 +795,6 @@ fn handle_websocket(
     }
 
     loop {
-        // 1. Lit les commandes entrantes (non bloquant / timeout 12 ms).
         match read_ws_frame(&mut stream) {
             Ok(Some(WsMessage::Text(txt))) => {
                 handle_client_command(&txt, &want_rgb, &shared);
@@ -555,7 +809,6 @@ fn handle_websocket(
             Err(_) => break,
         }
 
-        // 2. Vide les messages d'état JSON en attente.
         let texts: Vec<String> = {
             let mut q = pending_text.lock().unwrap();
             std::mem::take(&mut *q)
@@ -567,7 +820,6 @@ fn handle_websocket(
             }
         }
 
-        // 3. Envoie la dernière trame d'élévation disponible.
         let elev = pending_elev.lock().unwrap().take();
         if let Some(pkt) = elev {
             if write_ws_binary(&mut stream, &pkt).is_err() {
@@ -575,7 +827,6 @@ fn handle_websocket(
             }
         }
 
-        // 4. Envoie la dernière trame RGB si le client l'a demandée.
         if want_rgb.load(Ordering::Relaxed) {
             let rgb = pending_rgb.lock().unwrap().take();
             if let Some(pkt) = rgb {
@@ -587,7 +838,6 @@ fn handle_websocket(
     }
 
     alive.store(false, Ordering::Relaxed);
-    let _ = client_id;
 }
 
 fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<SharedApp>>) {
@@ -616,6 +866,7 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             if new_roi != prev_roi {
                 app.filter.set_roi(new_roi);
             }
+            app.save_dirty_since = Some(Instant::now());
             app.state_dirty = true;
         }
         "calibrate_base_plane" => {
@@ -627,6 +878,7 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                     calibrated: true,
                 };
                 app.settings.sea_level_mm = 0.0;
+                app.save_dirty_since = Some(Instant::now());
                 app.pending_notice = Some("Plan de base calibré (mode bac virtuel).".to_string());
             } else {
                 let roi = app.settings.roi;
@@ -634,16 +886,24 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                 if let Some(plane) =
                     BasePlane::fit_from_depth(&depth_copy, KINECT_WIDTH, KINECT_HEIGHT, roi)
                 {
+                    let center_dist = plane.expected_depth_mm(
+                        roi.x as f32 + roi.width as f32 * 0.5,
+                        roi.y as f32 + roi.height as f32 * 0.5,
+                    );
                     app.settings.base_plane = plane;
                     app.settings.sea_level_mm = 0.0;
+                    // Règle un plafond de détection confortable (~30 cm au-dessus du sable) pour ignorer les mains.
+                    let auto_ceiling = (center_dist - 320.0).clamp(350.0, 1200.0);
+                    app.settings.filter.ceiling_depth_mm = auto_ceiling;
+                    let new_filter = app.settings.filter;
+                    app.filter.set_config(new_filter);
                     let path = app.settings_path.clone();
                     let _ = app.settings.save(&path);
+                    app.save_dirty_since = None;
                     app.pending_notice = Some(format!(
-                        "Plan de base calibré ! (Distance moyenne : {:.0} mm)",
-                        plane.expected_depth_mm(
-                            roi.x as f32 + roi.width as f32 * 0.5,
-                            roi.y as f32 + roi.height as f32 * 0.5
-                        )
+                        "Sol plat calibré à {:.0} cm ! (Plafond mains réglé à {:.0} cm)",
+                        center_dist / 10.0,
+                        auto_ceiling / 10.0
                     ));
                 } else {
                     app.pending_notice = Some(
@@ -654,22 +914,50 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             }
             app.state_dirty = true;
         }
+        "run_auto_spot_calibration" => {
+            if app.using_virtual {
+                app.pending_notice = Some(
+                    "La calibration par cibles lumineuses nécessite la Kinect réelle + la fenêtre Projecteur ouverte."
+                        .to_string(),
+                );
+            } else if app.projector_clients == 0 {
+                app.pending_notice = Some(
+                    "Ouvrez d'abord la fenêtre Projecteur en plein écran sur le bac avant de lancer la calibration auto."
+                        .to_string(),
+                );
+            } else {
+                let prev = app.settings.projector_mode;
+                let runner = AutoCalibRunner::new(prev);
+                app.settings.projector_mode = runner.current_projector_mode();
+                app.auto_calib = Some(runner);
+            }
+            app.state_dirty = true;
+        }
+        "cancel_auto_calib" => {
+            if let Some(runner) = app.auto_calib.take() {
+                app.settings.projector_mode = runner.prev_mode;
+                app.pending_notice = Some("Calibration automatique annulée.".to_string());
+                app.state_dirty = true;
+            }
+        }
         "reset_roi" => {
             let full_roi = Roi::full(KINECT_WIDTH, KINECT_HEIGHT);
             app.settings.roi = full_roi;
             app.filter.set_roi(full_roi);
+            app.save_dirty_since = Some(Instant::now());
             app.state_dirty = true;
         }
         "reset_quad" => {
             app.settings.quad = QuadCorners::default();
+            app.save_dirty_since = Some(Instant::now());
             app.state_dirty = true;
         }
         "save_settings" => {
             let path = app.settings_path.clone();
             match app.settings.save(&path) {
                 Ok(()) => {
-                    app.pending_notice =
-                        Some(format!("Réglages sauvegardés dans {}.", path.display()));
+                    app.save_dirty_since = None;
+                    app.pending_notice = Some("Réglages sauvegardés !".to_string());
                 }
                 Err(e) => {
                     app.pending_notice = Some(format!("Erreur de sauvegarde : {e}"));
@@ -685,6 +973,7 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                 app.settings.filter,
                 app.settings.roi,
             );
+            app.save_dirty_since = Some(Instant::now());
             app.pending_notice = Some("Réglages remis par défaut.".to_string());
             app.state_dirty = true;
         }
@@ -707,6 +996,11 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             app.simulator.flatten();
             app.pending_notice = Some("Sable virtuel aplati.".to_string());
             app.state_dirty = true;
+        }
+        "shutdown" => {
+            let path = app.settings_path.clone();
+            let _ = app.settings.save(&path);
+            app.shutdown.store(true, Ordering::Relaxed);
         }
         _ => {}
     }

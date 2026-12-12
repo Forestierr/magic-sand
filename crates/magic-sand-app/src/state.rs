@@ -1,7 +1,7 @@
-//! État applicatif, persistance des réglages (`config/settings.json`) et protocole JSON.
+//! État applicatif, persistance des réglages (`settings.json`) et protocole JSON.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use kinect_freenect::{KINECT_HEIGHT, KINECT_WIDTH};
 use sand_core::{BasePlane, ColorMap, FilterConfig, QuadCorners, Roi};
@@ -36,7 +36,7 @@ impl SourceMode {
     }
 }
 
-/// Mode d'affichage de la fenêtre projecteur (reprend les états Setup/Run + Pause classe + Mire).
+/// Mode d'affichage de la fenêtre projecteur (reprend Setup/Run + Pause classe + Mire + Cibles auto).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectorMode {
     /// Projection topographique temps réel (équivalent Run de Magic-Sand-old).
@@ -47,6 +47,13 @@ pub enum ProjectorMode {
     PauseBlack,
     /// Mire de cadrage avec coins ajustables à la souris sur le projecteur.
     CalibrationGrid,
+    /// Écran noir de référence pendant la calibration automatique par cibles.
+    CalibDark,
+    /// Cible lumineuse 0..3 (TL, TR, BR, BL) pendant la calibration automatique.
+    CalibSpot0,
+    CalibSpot1,
+    CalibSpot2,
+    CalibSpot3,
 }
 
 impl ProjectorMode {
@@ -56,6 +63,11 @@ impl ProjectorMode {
             Self::SetupWhite => "setup_white",
             Self::PauseBlack => "pause_black",
             Self::CalibrationGrid => "calibration_grid",
+            Self::CalibDark => "calib_dark",
+            Self::CalibSpot0 => "calib_spot_0",
+            Self::CalibSpot1 => "calib_spot_1",
+            Self::CalibSpot2 => "calib_spot_2",
+            Self::CalibSpot3 => "calib_spot_3",
         }
     }
 
@@ -65,8 +77,24 @@ impl ProjectorMode {
             "setup_white" => Some(Self::SetupWhite),
             "pause_black" => Some(Self::PauseBlack),
             "calibration_grid" => Some(Self::CalibrationGrid),
+            "calib_dark" => Some(Self::CalibDark),
+            "calib_spot_0" => Some(Self::CalibSpot0),
+            "calib_spot_1" => Some(Self::CalibSpot1),
+            "calib_spot_2" => Some(Self::CalibSpot2),
+            "calib_spot_3" => Some(Self::CalibSpot3),
             _ => None,
         }
+    }
+
+    pub fn is_auto_calib(self) -> bool {
+        matches!(
+            self,
+            Self::CalibDark
+                | Self::CalibSpot0
+                | Self::CalibSpot1
+                | Self::CalibSpot2
+                | Self::CalibSpot3
+        )
     }
 }
 
@@ -117,6 +145,10 @@ impl AppSettings {
         if let Ok(content) = fs::read_to_string(path) {
             s.apply_kv_json(&content);
         }
+        // Ne jamais redémarrer bloqué sur une cible de calibration temporaire.
+        if s.projector_mode.is_auto_calib() {
+            s.projector_mode = ProjectorMode::Topo;
+        }
         s
     }
 
@@ -125,7 +157,11 @@ impl AppSettings {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, self.to_json_pretty())
+        let mut to_save = self.clone();
+        if to_save.projector_mode.is_auto_calib() {
+            to_save.projector_mode = ProjectorMode::Topo;
+        }
+        fs::write(path, to_save.to_json_pretty())
     }
 
     pub fn to_json_pretty(&self) -> String {
@@ -329,6 +365,7 @@ impl AppSettings {
 }
 
 /// Construit le message JSON complet d'état envoyé aux clients WebSocket (contrôle + projecteur).
+#[allow(clippy::too_many_arguments)]
 pub fn build_state_message(
     settings: &AppSettings,
     colormaps: &[ColorMap],
@@ -336,6 +373,8 @@ pub fn build_state_message(
     kinect_connected: bool,
     kinect_fps: f32,
     using_virtual: bool,
+    projector_clients: usize,
+    auto_calib_status: Option<&str>,
     notice: Option<&str>,
 ) -> String {
     let active_cm = colormaps
@@ -364,7 +403,6 @@ pub fn build_state_message(
         if i > 0 {
             maps_json.push(',');
         }
-        // Aperçu CSS 6 couleurs pour le sélecteur de thèmes dans l'UI.
         let mut grad = String::from("[");
         for s in 0..8 {
             if s > 0 {
@@ -389,22 +427,24 @@ pub fn build_state_message(
         Some(msg) => format!("\"{}\"", escape_json(msg)),
         None => "null".to_string(),
     };
+    let calib_status_json = match auto_calib_status {
+        Some(msg) => format!("\"{}\"", escape_json(msg)),
+        None => "null".to_string(),
+    };
 
     format!(
-        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"lut\":{}}}",
+        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"projector_clients\":{},\"auto_calib_status\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"lut\":{}}}",
         escape_json(kinect_status),
         kinect_connected,
         kinect_fps,
         using_virtual,
+        projector_clients,
+        calib_status_json,
         notice_json,
         settings.to_json_pretty().replace('\n', ""),
         maps_json,
         lut_str
     )
-}
-
-pub fn default_settings_path() -> PathBuf {
-    PathBuf::from("config").join("settings.json")
 }
 
 // --- Helpers JSON plats minimalistes (zéro dépendance externe) ---

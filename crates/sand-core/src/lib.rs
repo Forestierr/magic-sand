@@ -7,12 +7,16 @@
 //! - `colormap` : chargement des palettes XML `Magic-Sand-old` et thèmes classe
 //! - `simulator` : bac à sable virtuel interactif (pour tester sans Kinect)
 
+pub mod auto_calib;
 pub mod calibration;
 pub mod colormap;
 pub mod filter;
 pub mod plane;
 pub mod simulator;
 
+pub use auto_calib::{
+    detect_bright_spot, solve_from_four_spots, AutoSpotResult, DetectedSpot, CALIB_SPOT_TARGETS,
+};
 pub use calibration::{project_dlt, solve_dlt_3d_to_2d, QuadCorners};
 pub use colormap::{builtin_colormaps, ColorMap, ColorStop};
 pub use filter::{DepthFilter, FilterConfig, Roi};

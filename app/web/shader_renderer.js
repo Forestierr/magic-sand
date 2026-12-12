@@ -1,12 +1,12 @@
 /**
  * Moteur de rendu topographique WebGL2 partagé entre l'aperçu enseignant et la fenêtre projecteur.
  *
- * Porte les shaders GLSL de `Magic-Sand-old` (`heightMapShader.frag`, adapté d'Oliver Kreylos) :
  * - Texture d'élévation haute précision (`R32F` en mm, filtrage bilinéaire manuel ignorant les pixels invalides)
  * - Texture LUT 1D ColorMap (`RGBA8`, 256 niveaux)
- * - Courbes de niveau topographiques nettes (majeures & mineures)
+ * - Courbes de niveau topographiques nettes (majeures & mineures, inspirées de Kreylos / Magic-Sand)
  * - Relief ombré 3D (hillshading) optionnel
- * - Déformation perspective 4 coins (homographie / quad) + rognage ROI pour le projecteur
+ * - Homographie projective exacte 3×3 (`u_screenToSand`) pour un cadrage 4 coins sans distorsion diagonale
+ * - Modes projecteur : Topographie, Blanc (Setup), Noir (Pause), Mire, et Cibles lumineuses auto (0..3)
  */
 
 const VERT_SRC = `#version 300 es
@@ -31,21 +31,22 @@ out vec4 outColor;
 uniform sampler2D u_elevTex;
 uniform sampler2D u_lutTex;
 uniform vec2 u_texSize;       // (640.0, 480.0)
+uniform vec2 u_viewportSize;  // taille en pixels du canvas
 uniform vec4 u_roiNorm;       // (x0, y0, w, h) normalisé [0..1]
+uniform mat3 u_screenToSand;  // homographie projective (screen UV -> sandbox UV [0..1])
 uniform float u_elevMin;
 uniform float u_elevMax;
 uniform int u_drawContours;
 uniform float u_contourInterval;
 uniform int u_hillshade;
 uniform int u_viewMode;       // 0 = topo, 1 = depth gray
-uniform int u_projMode;       // 0 = topo, 1 = setup_white, 2 = pause_black, 3 = calibration_grid
+uniform int u_projMode;       // 0=topo, 1=white, 2=black, 3=grid, 4=calib_dark, 5..8=spot 0..3
 uniform int u_showRoiBorder;
 uniform int u_flipX;
 uniform int u_flipY;
 
 const float INVALID_THRESHOLD = -3000.0;
 
-// Échantillonnage bilinéaire sûr sur R32F (ignore les texels invalides).
 bool sampleElevation(vec2 uv, out float elev) {
     vec2 p = uv * u_texSize - 0.5;
     vec2 f = fract(p);
@@ -77,22 +78,47 @@ bool sampleElevation(vec2 uv, out float elev) {
 }
 
 void main() {
-    // Mode Pause (écran noir pour la classe)
-    if (u_projMode == 2) {
+    // Pause (écran noir) ou référence noire calibration auto
+    if (u_projMode == 2 || u_projMode == 4) {
         outColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    // Mode Réglage (écran blanc uni comme Magic-Sand-old Setup)
+    // Mode Réglage (écran blanc uni)
     if (u_projMode == 1) {
         outColor = vec4(1.0, 1.0, 1.0, 1.0);
         return;
     }
+    // Modes Cibles lumineuses auto (5..8 -> TL, TR, BR, BL)
+    if (u_projMode >= 5 && u_projMode <= 8) {
+        vec2 target = vec2(0.20, 0.20);
+        if (u_projMode == 6) target = vec2(0.80, 0.20);
+        else if (u_projMode == 7) target = vec2(0.80, 0.80);
+        else if (u_projMode == 8) target = vec2(0.20, 0.80);
 
-    vec2 localUv = v_uv;
+        float aspect = u_viewportSize.x / max(1.0, u_viewportSize.y);
+        vec2 d = (v_uv - target) * vec2(aspect, 1.0);
+        float dist = length(d);
+        float disk = smoothstep(0.055, 0.048, dist);
+        outColor = vec4(vec3(disk), 1.0);
+        return;
+    }
+
+    // Transformation projective exacte écran -> coordonnées normalisées du bac [0..1]
+    vec3 proj = u_screenToSand * vec3(v_uv, 1.0);
+    if (abs(proj.z) < 1e-5) {
+        outColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    vec2 localUv = proj.xy / proj.z;
+    if (localUv.x < 0.0 || localUv.x > 1.0 || localUv.y < 0.0 || localUv.y > 1.0) {
+        outColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+
     if (u_flipX == 1) localUv.x = 1.0 - localUv.x;
     if (u_flipY == 1) localUv.y = 1.0 - localUv.y;
 
-    // Mode Mire de cadrage (grille + damier léger pour aligner le bac)
+    // Mode Mire de cadrage
     if (u_projMode == 3) {
         vec2 grid = fract(localUv * vec2(12.0, 9.0));
         float line = (grid.x < 0.035 || grid.y < 0.035) ? 1.0 : 0.0;
@@ -108,7 +134,6 @@ void main() {
         return;
     }
 
-    // Mapping vers la ROI sur la texture Kinect
     vec2 kinectUv = u_roiNorm.xy + localUv * u_roiNorm.zw;
 
     float elev;
@@ -120,16 +145,13 @@ void main() {
 
     float normElev = clamp((elev - u_elevMin) / max(1.0, u_elevMax - u_elevMin), 0.0, 1.0);
 
-    // Vue Profondeur brute (niveaux de gris)
     if (u_viewMode == 1) {
         outColor = vec4(vec3(normElev), 1.0);
         return;
     }
 
-    // Lookup dans la ColorMap 1D
     vec3 color = texture(u_lutTex, vec2(normElev, 0.5)).rgb;
 
-    // Relief ombré 3D (hillshading doux au-dessus du niveau de la mer)
     if (u_hillshade == 1) {
         vec2 stepUv = vec2(2.0) / u_texSize;
         float eL, eR, eU, eD;
@@ -144,13 +166,11 @@ void main() {
             vec3 lightDir = normalize(vec3(-0.45, -0.55, 0.70));
             float diffuse = clamp(dot(normal, lightDir), 0.0, 1.0);
             float factor = mix(0.76, 1.14, diffuse);
-            // Atténue légèrement l'ombrage sous l'eau pour garder des océans lisibles
             float waterBlend = smoothstep(-15.0, 10.0, elev);
             color *= mix(1.0, factor, 0.35 + 0.65 * waterBlend);
         }
     }
 
-    // Courbes de niveau topographiques (algorithme 4-coins inspiré de heightMapShader.frag / Kreylos)
     if (u_drawContours == 1 && u_contourInterval >= 2.0) {
         vec2 px = vec2(1.0) / u_texSize;
         float e0 = elev;
@@ -172,7 +192,6 @@ void main() {
             if (c1 != c3) edges++;
 
             if (edges >= 2) {
-                // Courbe majeure tous les 5 niveaux (plus marquée), mineure sinon
                 float majorInv = inv * 0.2;
                 bool isMajor = (floor(e0 * majorInv) != floor(e1 * majorInv))
                             || (floor(e0 * majorInv) != floor(e2 * majorInv));
@@ -190,6 +209,60 @@ void main() {
     outColor = vec4(color, 1.0);
 }
 `;
+
+/**
+ * Calcule la matrice homographique 3×3 (ordre colonne GLSL) envoyant les 4 coins écran
+ * `[tl, tr, br, bl]` vers le carré unitaire `[(0,0), (1,0), (1,1), (0,1)]`.
+ */
+function computeQuadToUnitHomographyColMajor(tl, tr, br, bl) {
+    const src = [tl, tr, br, bl];
+    const dst = [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+    ];
+    // Système linéaire 8×8 : A * h = b
+    const A = [];
+    const b = [];
+    for (let i = 0; i < 4; i++) {
+        const [x, y] = src[i];
+        const [u, v] = dst[i];
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+        b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+        b.push(v);
+    }
+    // Élimination de Gauss avec pivot partiel
+    for (let col = 0; col < 8; col++) {
+        let piv = col;
+        for (let r = col + 1; r < 8; r++) {
+            if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+        }
+        if (Math.abs(A[piv][col]) < 1e-10) {
+            return new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+        }
+        [A[col], A[piv]] = [A[piv], A[col]];
+        [b[col], b[piv]] = [b[piv], b[col]];
+        const diag = A[col][col];
+        for (let j = col; j < 8; j++) A[col][j] /= diag;
+        b[col] /= diag;
+        for (let r = 0; r < 8; r++) {
+            if (r === col) continue;
+            const f = A[r][col];
+            for (let j = col; j < 8; j++) A[r][j] -= f * A[col][j];
+            b[r] -= f * b[col];
+        }
+    }
+    // Matrice ligne-majeure [h0 h1 h2; h3 h4 h5; h6 h7 1] -> colonne-majeure pour WebGL
+    return new Float32Array([
+        b[0], b[3], b[6],
+        b[1], b[4], b[7],
+        b[2], b[5], 1.0,
+    ]);
+}
+
+const IDENTITY_MAT3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 export class SandWebGLRenderer {
     constructor(canvas, { isProjector = false } = {}) {
@@ -222,8 +295,7 @@ export class SandWebGLRenderer {
         gl.shaderSource(sh, src);
         gl.compileShader(sh);
         if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-            const log = gl.getShaderInfoLog(sh);
-            throw new Error("Erreur compilation shader WebGL2 : " + log);
+            throw new Error("Erreur compilation shader WebGL2 : " + gl.getShaderInfoLog(sh));
         }
         return sh;
     }
@@ -244,7 +316,9 @@ export class SandWebGLRenderer {
             elevTex: gl.getUniformLocation(prog, "u_elevTex"),
             lutTex: gl.getUniformLocation(prog, "u_lutTex"),
             texSize: gl.getUniformLocation(prog, "u_texSize"),
+            viewportSize: gl.getUniformLocation(prog, "u_viewportSize"),
             roiNorm: gl.getUniformLocation(prog, "u_roiNorm"),
+            screenToSand: gl.getUniformLocation(prog, "u_screenToSand"),
             elevMin: gl.getUniformLocation(prog, "u_elevMin"),
             elevMax: gl.getUniformLocation(prog, "u_elevMax"),
             drawContours: gl.getUniformLocation(prog, "u_drawContours"),
@@ -265,9 +339,16 @@ export class SandWebGLRenderer {
 
         this.vbo = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        // 2 triangles (6 sommets) : [posX, posY, u, v]
-        this.quadData = new Float32Array(6 * 4);
-        this.setQuad([0, 0], [1, 0], [1, 1], [0, 1]);
+        // Plein écran : [clipX, clipY, screenU, screenV] (origine haut-gauche)
+        const fullQuad = new Float32Array([
+            -1,  1, 0, 0,
+             1,  1, 1, 0,
+             1, -1, 1, 1,
+            -1,  1, 0, 0,
+             1, -1, 1, 1,
+            -1, -1, 0, 1,
+        ]);
+        gl.bufferData(gl.ARRAY_BUFFER, fullQuad, gl.STATIC_DRAW);
 
         const posLoc = gl.getAttribLocation(this.program, "a_pos");
         const uvLoc = gl.getAttribLocation(this.program, "a_uv");
@@ -281,7 +362,6 @@ export class SandWebGLRenderer {
     _initTextures() {
         const gl = this.gl;
 
-        // Texture d'élévation R32F (640x480)
         this.elevTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.elevTex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -300,7 +380,6 @@ export class SandWebGLRenderer {
             this.elevFloat
         );
 
-        // Texture LUT 1D ColorMap (256x1 RGBA8)
         this.lutTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -317,30 +396,6 @@ export class SandWebGLRenderer {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, defaultLut);
     }
 
-    /** Met à jour les 4 coins normalisés `[0..1]` du quadrilatère projeté (coords écran haut-gauche = (0,0)). */
-    setQuad(tl, tr, br, bl) {
-        const toClip = ([x, y]) => [x * 2.0 - 1.0, 1.0 - y * 2.0];
-        const pTL = toClip(tl);
-        const pTR = toClip(tr);
-        const pBR = toClip(br);
-        const pBL = toClip(bl);
-
-        const d = this.quadData;
-        // Triangle 1 : TL, TR, BR
-        d[0] = pTL[0]; d[1] = pTL[1]; d[2] = 0; d[3] = 0;
-        d[4] = pTR[0]; d[5] = pTR[1]; d[6] = 1; d[7] = 0;
-        d[8] = pBR[0]; d[9] = pBR[1]; d[10] = 1; d[11] = 1;
-        // Triangle 2 : TL, BR, BL
-        d[12] = pTL[0]; d[13] = pTL[1]; d[14] = 0; d[15] = 0;
-        d[16] = pBR[0]; d[17] = pBR[1]; d[18] = 1; d[19] = 1;
-        d[20] = pBL[0]; d[21] = pBL[1]; d[22] = 0; d[23] = 1;
-
-        const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW);
-    }
-
-    /** Charge un tableau RGBA8 de 256*4 octets dans la texture LUT ColorMap. */
     updateLut(rgbaArray) {
         if (!rgbaArray || rgbaArray.length !== 256 * 4) return;
         const gl = this.gl;
@@ -358,7 +413,6 @@ export class SandWebGLRenderer {
         );
     }
 
-    /** Décode un paquet binaire d'élévation `i16` (en 0.1 mm) et l'envoie au GPU. */
     updateElevationFromI16(width, height, i16View) {
         if (width * height !== this.elevFloat.length) {
             this.width = width;
@@ -385,7 +439,6 @@ export class SandWebGLRenderer {
         );
     }
 
-    /** Retourne l'élévation en mm à une coordonnée normalisée `(nx, ny)` sur la Kinect. */
     getElevationAt(nx, ny) {
         const x = Math.max(0, Math.min(this.width - 1, Math.floor(nx * this.width)));
         const y = Math.max(0, Math.min(this.height - 1, Math.floor(ny * this.height)));
@@ -409,16 +462,14 @@ export class SandWebGLRenderer {
         gl.clearColor(0.0, 0.0, 0.0, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT);
 
-        if (this.isProjector) {
-            this.setQuad(
-                [settings.quad_tl_x, settings.quad_tl_y],
-                [settings.quad_tr_x, settings.quad_tr_y],
-                [settings.quad_br_x, settings.quad_br_y],
-                [settings.quad_bl_x, settings.quad_bl_y]
-            );
-        } else {
-            this.setQuad([0, 0], [1, 0], [1, 1], [0, 1]);
-        }
+        const homography = this.isProjector
+            ? computeQuadToUnitHomographyColMajor(
+                  [settings.quad_tl_x, settings.quad_tl_y],
+                  [settings.quad_tr_x, settings.quad_tr_y],
+                  [settings.quad_br_x, settings.quad_br_y],
+                  [settings.quad_bl_x, settings.quad_bl_y]
+              )
+            : IDENTITY_MAT3;
 
         gl.useProgram(this.program);
         gl.bindVertexArray(this.vao);
@@ -432,6 +483,8 @@ export class SandWebGLRenderer {
         gl.uniform1i(this.u.lutTex, 1);
 
         gl.uniform2f(this.u.texSize, this.width, this.height);
+        gl.uniform2f(this.u.viewportSize, tw, th);
+        gl.uniformMatrix3fv(this.u.screenToSand, false, homography);
 
         if (useFullFramePreview) {
             gl.uniform4f(this.u.roiNorm, 0.0, 0.0, 1.0, 1.0);
@@ -454,9 +507,15 @@ export class SandWebGLRenderer {
 
         let projModeInt = 0;
         if (this.isProjector) {
-            if (settings.projector_mode === "setup_white") projModeInt = 1;
-            else if (settings.projector_mode === "pause_black") projModeInt = 2;
-            else if (settings.projector_mode === "calibration_grid") projModeInt = 3;
+            const pm = settings.projector_mode;
+            if (pm === "setup_white") projModeInt = 1;
+            else if (pm === "pause_black") projModeInt = 2;
+            else if (pm === "calibration_grid") projModeInt = 3;
+            else if (pm === "calib_dark") projModeInt = 4;
+            else if (pm === "calib_spot_0") projModeInt = 5;
+            else if (pm === "calib_spot_1") projModeInt = 6;
+            else if (pm === "calib_spot_2") projModeInt = 7;
+            else if (pm === "calib_spot_3") projModeInt = 8;
         }
         gl.uniform1i(this.u.projMode, projModeInt);
         gl.uniform1i(

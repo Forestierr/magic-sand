@@ -19,7 +19,7 @@ function sendCmd(obj) {
 
 function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws = new WebSocket(`${proto}://${location.host}/ws?role=projector`);
     ws.binaryType = "arraybuffer";
 
     ws.onmessage = (ev) => {

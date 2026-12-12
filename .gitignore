@@ -3,9 +3,10 @@
 **/*.rs.bk
 Cargo.lock
 
-# Captures, réglages locaux & sorties temporaires
+# Captures, réglages locaux, paquets & sorties temporaires
 /output/
 /config/
+/dist/
 *.ppm
 *.pgm
 *.raw

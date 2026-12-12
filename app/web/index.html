@@ -13,29 +13,61 @@
             <span class="brand-badge">v2</span>
         </div>
 
+        <!-- 3 voyants simples pensés pour la classe -->
         <div class="status-pills">
-            <div class="pill" title="État de la caméra Kinect 360">
+            <div class="pill" id="pillKinect" title="État de la caméra Kinect 360">
                 <span class="dot" id="dotKinect"></span>
                 <span id="txtKinect">Connexion...</span>
             </div>
-            <div class="pill" title="Source de profondeur active">
-                <span class="dot" id="dotSource"></span>
-                <span id="txtSource">Source</span>
+            <div class="pill" id="pillProjector" title="État de la fenêtre Projecteur">
+                <span class="dot" id="dotProjector"></span>
+                <span id="txtProjector">Projecteur fermé</span>
             </div>
-            <div class="pill" title="État de calibration du sol plat">
+            <div class="pill" id="pillPlane" title="État de la calibration du bac">
                 <span class="dot" id="dotPlane"></span>
-                <span id="txtPlane">Sol non calibré</span>
+                <span id="txtPlane">Sol à calibrer</span>
             </div>
         </div>
 
-        <button class="btn primary" id="btnOpenProjector">
-            Ouvrir la fenêtre Projecteur ↗
-        </button>
+        <div class="topbar-actions">
+            <button class="btn" id="btnStartWizard">
+                Assistant de calibration
+            </button>
+            <button class="btn primary" id="btnOpenProjector">
+                Ouvrir le Projecteur ↗
+            </button>
+            <button class="btn small" id="btnHelp" title="Aide rapide & dépannage">?</button>
+            <button class="btn small danger" id="btnQuit" title="Fermer proprement Magic Sand">Quitter</button>
+        </div>
     </header>
 
     <main class="layout">
-        <!-- Zone aperçu temps réel -->
+        <!-- Zone gauche : Assistant (si ouvert) + Aperçu temps réel -->
         <section class="stage-card">
+            <!-- Assistant de calibration pas-à-pas en français -->
+            <div class="wizard-banner hidden" id="wizardBanner">
+                <div class="wizard-header">
+                    <div class="wizard-steps">
+                        <span class="wiz-step" data-wstep="1">1. Projecteur</span>
+                        <span class="wiz-step" data-wstep="2">2. Zone du bac</span>
+                        <span class="wiz-step" data-wstep="3">3. Sol plat</span>
+                        <span class="wiz-step" data-wstep="4">4. Alignement</span>
+                    </div>
+                    <button class="btn small" id="btnCloseWizard">Fermer</button>
+                </div>
+
+                <div class="wizard-body" id="wizardText"></div>
+                <div class="wizard-status hidden" id="wizardStatus"></div>
+
+                <div class="wizard-actions">
+                    <div class="btn-row" style="flex: 0 0 auto;" id="wizardStepActions"></div>
+                    <div class="btn-row" style="flex: 0 0 auto;">
+                        <button class="btn small" id="btnWizPrev">← Précédent</button>
+                        <button class="btn small primary" id="btnWizNext">Suivant →</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="stage-toolbar">
                 <div class="seg-group" id="viewTabs">
                     <button class="seg-btn active" data-view="topo">Topographie</button>
@@ -74,7 +106,7 @@
             </div>
         </section>
 
-        <!-- Panneau de contrôle (Classe + Avancé) -->
+        <!-- Panneau de droite : Contrôles Classe + Réglages avancés -->
         <aside class="sidebar">
             <!-- Mode Projection -->
             <div class="card">
@@ -204,6 +236,23 @@
             </details>
         </aside>
     </main>
+
+    <!-- Modal Aide rapide en français -->
+    <div class="modal-backdrop hidden" id="helpModal">
+        <div class="modal-box">
+            <h3>Aide rapide — Utilisation en classe</h3>
+            <div class="help-list">
+                <div><strong>1. Kinect non détectée ?</strong> Vérifiez que la Kinect est branchée à la fois sur le <strong>port USB</strong> de l'ordinateur ET sur sa <strong>prise électrique 12 V</strong> (voyant vert sur la Kinect).</div>
+                <div><strong>2. Projeter sur le bac :</strong> Cliquez sur <strong>« Ouvrir le Projecteur ↗ »</strong>, glissez cette seconde fenêtre sur l'écran du vidéoprojecteur, puis appuyez sur <span class="kbd">F</span> (plein écran).</div>
+                <div><strong>3. Trop d'eau ou trop de montagne ?</strong> Ajustez simplement le curseur <strong>« Niveau de l'eau »</strong> sans avoir besoin de recalibrer.</div>
+                <div><strong>4. Image projetée décalée ou inversée ?</strong> Cliquez sur <strong>« Assistant de calibration »</strong> en haut pour réaligner le bac en 4 étapes simples.</div>
+                <div><strong>5. Raccourcis clavier :</strong> <span class="kbd">Espace</span> = Lancer / Pause (écran noir) • <span class="kbd">F</span> = Plein écran (sur le projecteur) • <span class="kbd">G</span> = Mire 4 coins.</div>
+            </div>
+            <div class="btn-row" style="justify-content:flex-end;">
+                <button class="btn primary" id="btnCloseHelp">Compris !</button>
+            </div>
+        </div>
+    </div>
 
     <div class="toast" id="toast"></div>
 

@@ -15,12 +15,13 @@
 - [x] Application temps réel 2 fenêtres (Contrôle Enseignant `/` + Projecteur plein écran WebGL2 `/projector`)
 - [x] Shaders **WebGL2** : rendu topographique, courbes de niveau majeures/mineures, relief ombré 3D, palettes XML `Magic-Sand-old` + thèmes classe, mire 4 coins déplaçables
 
-## Phase 2 — Calibration & UX « Salle de classe » (V1 utilisable à l'école)
-- [ ] Assistant de calibration pas-à-pas en français (zone du bac + calibration projecteur/Kinect + secours manuel 4 coins)
-- [ ] Sauvegarde automatique de la calibration
-- [ ] Tableau de bord 3 voyants (Kinect / Projecteur / Calibration) + messages d'aide en français
-- [ ] Bouton « Pause / Écran noir » et curseur rapide « Niveau de l'eau »
-- [ ] Build automatisé & packaging `.dmg` macOS (Universal Intel + Apple Silicon) embarquant `libfreenect` + `libusb`
+## Phase 2 — Calibration & UX « Salle de classe » (terminée)
+- [x] Assistant de calibration pas-à-pas en français en 4 étapes (Projecteur, Zone du bac ROI, Sol plat + plafond anti-mains, Alignement auto 4 cibles lumineuses + secours 4 coins manuels)
+- [x] Homographie projective exacte 3×3 en WebGL2 (zéro distorsion trapézoïdale)
+- [x] Sauvegarde automatique dans le dossier de configuration standard de l'OS (`settings.json`)
+- [x] Tableau de bord 3 voyants réels (Kinect / Projecteur connecté / Calibration) + aide rapide + bouton Quitter
+- [x] Binaire autonome (interface web + palettes embarquées + ouverture automatique du navigateur)
+- [x] Packaging automatisé : `scripts/package-macos.sh` (`.app`/`.dmg` embarquant `libfreenect` + `libusb`), `scripts/package-linux.sh`, workflow GitHub Actions multi-OS (`.github/workflows/release.yml`) et `docs/GUIDE_ENSEIGNANT.md`
 
 ## Phase 3 — Modes pédagogiques & Jeux (V2)
 - [ ] Thèmes visuels variés (Terre, Volcan/Lave, Banquise, Désert, Mars)

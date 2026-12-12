@@ -17,6 +17,9 @@ let dragCurrent = null;
 let isSculpting = false;
 let sculptDelta = 0;
 
+// État de l'assistant de calibration (0 = fermé, 1..4 = étape active)
+let wizardStep = 0;
+
 // --- Toast notification ---
 let toastTimer = null;
 function showToast(msg) {
@@ -24,10 +27,10 @@ function showToast(msg) {
     el.textContent = msg;
     el.classList.add("visible");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("visible"), 3200);
+    toastTimer = setTimeout(() => el.classList.remove("visible"), 3800);
 }
 
-// --- WebSocket connection ---
+// --- WebSocket ---
 function sendCmd(obj) {
     if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(obj));
@@ -36,6 +39,21 @@ function sendCmd(obj) {
 
 function updateSettings(patch) {
     sendCmd({ cmd: "update_settings", ...patch });
+}
+
+function setViewMode(mode) {
+    currentView = mode;
+    document.querySelectorAll("#viewTabs .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.view === mode);
+    });
+    const isRgb = mode === "rgb";
+    rgbCanvas.classList.toggle("hidden", !isRgb);
+    glCanvas.classList.toggle("hidden", isRgb);
+    sendCmd({ cmd: "subscribe_rgb", enabled: isRgb });
+}
+
+function openProjectorWindow() {
+    window.open("/projector", "magic_sand_projector", "width=1280,height=720");
 }
 
 function connectWs() {
@@ -62,19 +80,16 @@ function connectWs() {
         const h = buf[3] | (buf[4] << 8);
 
         if (pktType === 1) {
-            // Paquet élévation i16 (dixièmes de mm)
-            const aligned = ev.data.slice(5);
-            const i16 = new Int16Array(aligned);
+            const i16 = new Int16Array(ev.data.slice(5));
             renderer.updateElevationFromI16(w, h, i16);
         } else if (pktType === 2 && currentView === "rgb") {
-            // Paquet aperçu RGB 320x240
             drawRgbPreview(w, h, buf.subarray(5));
         }
     };
 
     ws.onclose = () => {
         document.getElementById("dotKinect").className = "dot err";
-        document.getElementById("txtKinect").textContent = "Serveur déconnecté...";
+        document.getElementById("txtKinect").textContent = "Application fermée / reconnexion...";
         setTimeout(connectWs, 1500);
     };
 }
@@ -95,7 +110,7 @@ function drawRgbPreview(w, h, rgbBytes) {
     rgbCtx.putImageData(img, 0, 0);
 }
 
-// --- Mise à jour de l'interface depuis l'état serveur ---
+// --- Mise à jour UI depuis l'état serveur ---
 function handleStateUpdate(state) {
     appState = state;
     const s = state.settings;
@@ -107,38 +122,43 @@ function handleStateUpdate(state) {
         showToast(state.notice);
     }
 
-    // Voyants supérieurs
+    // 1. Voyant Kinect
     const dotK = document.getElementById("dotKinect");
     const txtK = document.getElementById("txtKinect");
     if (state.kinect_connected) {
         dotK.className = "dot ok";
         txtK.textContent = `Kinect 1414 • ${state.kinect_fps.toFixed(0)} FPS`;
-    } else {
+    } else if (state.using_virtual) {
         dotK.className = "dot warn";
+        txtK.textContent = "Bac virtuel (Kinect absente)";
+    } else {
+        dotK.className = "dot err";
         txtK.textContent = state.kinect_status;
     }
 
-    const dotSrc = document.getElementById("dotSource");
-    const txtSrc = document.getElementById("txtSource");
-    if (state.using_virtual) {
-        dotSrc.className = "dot warn";
-        txtSrc.textContent = "Bac virtuel";
-        document.getElementById("simTools").classList.remove("hidden");
+    // 2. Voyant Projecteur (réel)
+    const dotProj = document.getElementById("dotProjector");
+    const txtProj = document.getElementById("txtProjector");
+    if (state.projector_clients > 0) {
+        dotProj.className = "dot ok";
+        txtProj.textContent = "Projecteur connecté";
     } else {
-        dotSrc.className = "dot ok";
-        txtSrc.textContent = "Kinect en direct";
-        document.getElementById("simTools").classList.add("hidden");
+        dotProj.className = "dot warn";
+        txtProj.textContent = "Projecteur fermé";
     }
 
+    // 3. Voyant Calibration
     const dotP = document.getElementById("dotPlane");
     const txtP = document.getElementById("txtPlane");
     if (s.plane_calibrated) {
         dotP.className = "dot ok";
-        txtP.textContent = "Sol calibré";
+        txtP.textContent = "Bac calibré";
     } else {
         dotP.className = "dot warn";
-        txtP.textContent = "Sol par défaut";
+        txtP.textContent = "Sol à calibrer";
     }
+
+    document.getElementById("simTools").classList.toggle("hidden", !state.using_virtual);
 
     // Boutons mode projecteur
     document.querySelectorAll("[data-proj]").forEach((btn) => {
@@ -179,6 +199,10 @@ function handleStateUpdate(state) {
     document.getElementById("chkShowRoi").checked = s.show_roi_on_projector;
 
     renderThemeList(state.colormaps, s.colormap_id);
+
+    if (wizardStep > 0) {
+        refreshWizardStatus();
+    }
 }
 
 function setInputVal(id, value) {
@@ -208,6 +232,139 @@ function renderThemeList(colormaps, activeId) {
     }
 }
 
+// --- Assistant de calibration guidé en 4 étapes ---
+function openWizard(step = 1) {
+    wizardStep = step;
+    document.getElementById("wizardBanner").classList.remove("hidden");
+    applyWizardStep(step);
+}
+
+function closeWizard() {
+    wizardStep = 0;
+    drawingRoiMode = false;
+    document.getElementById("btnDrawRoi").classList.remove("primary");
+    document.getElementById("wizardBanner").classList.add("hidden");
+    sendCmd({ cmd: "cancel_auto_calib" });
+    setViewMode("topo");
+    updateSettings({ projector_mode: "topo" });
+    sendCmd({ cmd: "save_settings" });
+}
+
+function applyWizardStep(step) {
+    wizardStep = step;
+    document.querySelectorAll(".wiz-step").forEach((el) => {
+        const n = parseInt(el.dataset.wstep, 10);
+        el.classList.toggle("active", n === step);
+        el.classList.toggle("done", n < step);
+    });
+
+    const textEl = document.getElementById("wizardText");
+    const actionsEl = document.getElementById("wizardStepActions");
+    const btnPrev = document.getElementById("btnWizPrev");
+    const btnNext = document.getElementById("btnWizNext");
+
+    btnPrev.classList.toggle("hidden", step <= 1);
+    btnNext.textContent = step === 4 ? "Terminer et projeter ✓" : "Suivant →";
+    actionsEl.innerHTML = "";
+
+    if (step === 1) {
+        drawingRoiMode = false;
+        setViewMode("rgb");
+        updateSettings({ projector_mode: "setup_white" });
+        textEl.innerHTML =
+            "<strong>Étape 1/4 — Vérifier le projecteur :</strong> Ouvrez la fenêtre Projecteur, glissez-la sur l'écran du vidéoprojecteur et appuyez sur <strong>F</strong> (plein écran). La lumière blanche doit recouvrir tout le bac à sable.";
+        actionsEl.appendChild(makeBtn("Ouvrir la fenêtre Projecteur ↗", "btn small primary", openProjectorWindow));
+    } else if (step === 2) {
+        setViewMode("rgb");
+        updateSettings({ projector_mode: "setup_white" });
+        drawingRoiMode = true;
+        document.getElementById("btnDrawRoi").classList.add("primary");
+        textEl.innerHTML =
+            "<strong>Étape 2/4 — Délimiter l'intérieur du bac :</strong> Cliquez et glissez directement sur l'image ci-dessous pour encadrer uniquement le sable (sans les rebords en bois).";
+        actionsEl.appendChild(
+            makeBtn("Toute l'image", "btn small", () => sendCmd({ cmd: "reset_roi" }))
+        );
+    } else if (step === 3) {
+        drawingRoiMode = false;
+        document.getElementById("btnDrawRoi").classList.remove("primary");
+        setViewMode("topo");
+        updateSettings({ projector_mode: "topo" });
+        textEl.innerHTML =
+            "<strong>Étape 3/4 — Calibrer le sol plat :</strong> Aplatissez le sable dans le bac, retirez vos mains, puis cliquez sur le bouton ci-dessous. Le logiciel compense l'inclinaison et règle le plafond anti-mains.";
+        actionsEl.appendChild(
+            makeBtn("Mesurer le sol plat", "btn small success", () => sendCmd({ cmd: "calibrate_base_plane" }))
+        );
+    } else if (step === 4) {
+        drawingRoiMode = false;
+        setViewMode("topo");
+        updateSettings({ projector_mode: "calibration_grid" });
+        textEl.innerHTML =
+            "<strong>Étape 4/4 — Aligner l'image sur le bac :</strong> Lancez la détection automatique (4 points lumineux en 3 s) <em>ou</em> glissez directement les 4 poignées jaunes sur la fenêtre Projecteur.";
+        actionsEl.appendChild(
+            makeBtn("Calibration auto (4 cibles)", "btn small primary", () =>
+                sendCmd({ cmd: "run_auto_spot_calibration" })
+            )
+        );
+        actionsEl.appendChild(
+            makeBtn("Miroir H", "btn small", () => {
+                if (appState) updateSettings({ flip_x: !appState.settings.flip_x });
+            })
+        );
+        actionsEl.appendChild(
+            makeBtn("Miroir V", "btn small", () => {
+                if (appState) updateSettings({ flip_y: !appState.settings.flip_y });
+            })
+        );
+        actionsEl.appendChild(
+            makeBtn("Réinit. coins", "btn small", () => sendCmd({ cmd: "reset_quad" }))
+        );
+    }
+
+    refreshWizardStatus();
+}
+
+function refreshWizardStatus() {
+    const statusEl = document.getElementById("wizardStatus");
+    if (!appState || wizardStep === 0) {
+        statusEl.classList.add("hidden");
+        return;
+    }
+
+    if (appState.auto_calib_status) {
+        statusEl.textContent = appState.auto_calib_status;
+        statusEl.classList.remove("hidden");
+        return;
+    }
+
+    const s = appState.settings;
+    if (wizardStep === 1) {
+        statusEl.textContent =
+            appState.projector_clients > 0
+                ? "✓ Fenêtre Projecteur détectée ! Placez-la sur le vidéoprojecteur (touche F) puis cliquez sur Suivant."
+                : "En attente : cliquez sur « Ouvrir la fenêtre Projecteur » ci-dessus.";
+        statusEl.classList.remove("hidden");
+    } else if (wizardStep === 2) {
+        statusEl.textContent = `Zone actuelle : ${s.roi_w}×${s.roi_h} px (origine ${s.roi_x}, ${s.roi_y}).`;
+        statusEl.classList.remove("hidden");
+    } else if (wizardStep === 3) {
+        statusEl.textContent = s.plane_calibrated
+            ? "✓ Plan de base calibré et sauvegardé ! Vous pouvez passer à l'étape 4."
+            : "Cliquez sur « Mesurer le sol plat » une fois le sable bien lissé.";
+        statusEl.classList.remove("hidden");
+    } else if (wizardStep === 4) {
+        statusEl.textContent = `Miroir H : ${s.flip_x ? "oui" : "non"} • Miroir V : ${s.flip_y ? "oui" : "non"} • Les réglages sont sauvegardés automatiquement.`;
+        statusEl.classList.remove("hidden");
+    }
+}
+
+function makeBtn(label, cls, onClick) {
+    const b = document.createElement("button");
+    b.className = cls;
+    b.textContent = label;
+    b.onclick = onClick;
+    return b;
+}
+
 // --- Boucle de rendu 60 FPS (aperçu + overlay ROI) ---
 function drawOverlay() {
     const w = overlayCanvas.clientWidth || 640;
@@ -221,7 +378,6 @@ function drawOverlay() {
     if (!appState) return;
     const s = appState.settings;
 
-    // Affiche la ROI courante si elle est plus petite que la pleine image
     const isSubRoi = s.roi_x > 0 || s.roi_y > 0 || s.roi_w < 640 || s.roi_h < 480;
     if (isSubRoi || drawingRoiMode) {
         const rx = (s.roi_x / 640) * w;
@@ -235,7 +391,6 @@ function drawOverlay() {
         overlayCtx.setLineDash([]);
     }
 
-    // Rectangle en cours de tracé
     if (drawingRoiMode && dragStart && dragCurrent) {
         const x0 = Math.min(dragStart.x, dragCurrent.x) * w;
         const y0 = Math.min(dragStart.y, dragCurrent.y) * h;
@@ -261,7 +416,7 @@ function renderLoop() {
 }
 requestAnimationFrame(renderLoop);
 
-// --- Interactions souris sur le viewport (ROI + Sculpture virtuelle + Altitude) ---
+// --- Interactions souris sur le viewport ---
 function getNormCoords(ev) {
     const rect = overlayCanvas.getBoundingClientRect();
     return {
@@ -313,30 +468,50 @@ overlayCanvas.addEventListener("pointerup", () => {
             updateSettings({ roi_x: x0, roi_y: y0, roi_w: w, roi_h: h });
             showToast(`Zone du bac définie : ${w}×${h} px`);
         }
-        drawingRoiMode = false;
         dragStart = null;
         dragCurrent = null;
-        document.getElementById("btnDrawRoi").classList.remove("primary");
-        document.getElementById("txtHint").textContent = "Survolez la carte pour lire l'altitude.";
+        if (wizardStep !== 2) {
+            drawingRoiMode = false;
+            document.getElementById("btnDrawRoi").classList.remove("primary");
+            document.getElementById("txtHint").textContent = "Survolez la carte pour lire l'altitude.";
+        }
     }
     isSculpting = false;
 });
 
-// --- Liaison des boutons et curseurs ---
-document.getElementById("btnOpenProjector").onclick = () => {
-    window.open("/projector", "magic_sand_projector", "width=1280,height=720");
+// --- Liaison des boutons & raccourcis ---
+document.getElementById("btnOpenProjector").onclick = openProjectorWindow;
+document.getElementById("btnStartWizard").onclick = () => openWizard(1);
+document.getElementById("btnCloseWizard").onclick = closeWizard;
+document.getElementById("btnWizPrev").onclick = () => {
+    if (wizardStep > 1) applyWizardStep(wizardStep - 1);
+};
+document.getElementById("btnWizNext").onclick = () => {
+    if (wizardStep < 4) applyWizardStep(wizardStep + 1);
+    else closeWizard();
+};
+
+document.getElementById("btnHelp").onclick = () => {
+    document.getElementById("helpModal").classList.remove("hidden");
+};
+document.getElementById("btnCloseHelp").onclick = () => {
+    document.getElementById("helpModal").classList.add("hidden");
+};
+document.getElementById("helpModal").onclick = (e) => {
+    if (e.target.id === "helpModal") {
+        document.getElementById("helpModal").classList.add("hidden");
+    }
+};
+
+document.getElementById("btnQuit").onclick = () => {
+    if (confirm("Fermer Magic Sand et arrêter la caméra Kinect ?")) {
+        sendCmd({ cmd: "shutdown" });
+        showToast("Magic Sand arrêté proprement. Vous pouvez fermer cet onglet.");
+    }
 };
 
 document.querySelectorAll("#viewTabs .seg-btn").forEach((btn) => {
-    btn.onclick = () => {
-        currentView = btn.dataset.view;
-        document.querySelectorAll("#viewTabs .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        const isRgb = currentView === "rgb";
-        rgbCanvas.classList.toggle("hidden", !isRgb);
-        glCanvas.classList.toggle("hidden", isRgb);
-        sendCmd({ cmd: "subscribe_rgb", enabled: isRgb });
-    };
+    btn.onclick = () => setViewMode(btn.dataset.view);
 });
 
 document.getElementById("btnDrawRoi").onclick = () => {
@@ -416,7 +591,6 @@ document.getElementById("btnResetAll").onclick = () => sendCmd({ cmd: "reset_set
 document.getElementById("btnSimReset").onclick = () => sendCmd({ cmd: "sim_reset" });
 document.getElementById("btnSimFlatten").onclick = () => sendCmd({ cmd: "sim_flatten" });
 
-// Raccourcis clavier (compatibles Magic-Sand-old : Espace = Lancer/Pause)
 window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     if (e.code === "Space" && appState) {

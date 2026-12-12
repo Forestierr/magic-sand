@@ -91,9 +91,24 @@ cargo run -p kinect-test -- --help
 
 ## Documentation complémentaire
 
+- [Guide Enseignant (utilisation simple en classe)](docs/GUIDE_ENSEIGNANT.md)
 - [Architecture technique](docs/ARCHITECTURE.md)
 - [Guide matériel (Kinect 1414, Linux, macOS, Windows)](docs/HARDWARE_SETUP.md)
 - [Feuille de route (Roadmap)](docs/ROADMAP.md)
+
+## Empaquetage (macOS `.dmg` & Linux `.tar.gz`)
+
+Le binaire `magic-sand` embarque l'ensemble de l'interface web et des palettes XML : il fonctionne de manière **100 % autonome** (un seul fichier).
+
+- **macOS** (génère `dist/Magic Sand.app` + `dist/Magic-Sand-v2-macos-*.dmg` avec `libfreenect` et `libusb` intégrés) :
+  ```bash
+  ./scripts/package-macos.sh
+  ```
+- **Linux** (génère `dist/magic-sand-v2-linux-*.tar.gz` avec lanceur `.desktop` et règles `udev`) :
+  ```bash
+  ./scripts/package-linux.sh
+  ```
+- **GitHub Actions** : `.github/workflows/release.yml` compile et empaquette automatiquement macOS (Apple Silicon + Intel), Linux et Windows sur chaque tag `v*` ou déclenchement manuel.
 
 ---
 

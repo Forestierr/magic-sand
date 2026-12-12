@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Empaquette Magic Sand v2 en une application macOS autonome (`Magic Sand.app` + `.dmg`)
+# embarquant `libfreenect.dylib` et `libusb-1.0.dylib` (aucune installation requise pour l'enseignant).
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIST_DIR="${ROOT_DIR}/dist"
+ARCH="$(uname -m)"
+APP_NAME="Magic Sand"
+APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
+DMG_NAME="Magic-Sand-v2-macos-${ARCH}.dmg"
+DMG_PATH="${DIST_DIR}/${DMG_NAME}"
+
+echo "=== Empaquetage macOS (${ARCH}) — Magic Sand v2 ==="
+
+cd "${ROOT_DIR}"
+echo "[1/5] Compilation release du binaire autonome..."
+cargo build --release -p magic-sand-app
+
+echo "[2/5] Création du bundle ${APP_NAME}.app..."
+rm -rf "${APP_BUNDLE}" "${DMG_PATH}"
+mkdir -p "${APP_BUNDLE}/Contents/MacOS" \
+         "${APP_BUNDLE}/Contents/Frameworks" \
+         "${APP_BUNDLE}/Contents/Resources"
+
+cp "${ROOT_DIR}/target/release/magic-sand" "${APP_BUNDLE}/Contents/MacOS/magic-sand"
+chmod +x "${APP_BUNDLE}/Contents/MacOS/magic-sand"
+
+if [[ -f "${ROOT_DIR}/assets/icons/icon.icns" ]]; then
+    cp "${ROOT_DIR}/assets/icons/icon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+fi
+
+cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Magic Sand</string>
+    <key>CFBundleDisplayName</key>
+    <string>Magic Sand</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.magicsand.v2</string>
+    <key>CFBundleVersion</key>
+    <string>2.0.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>2.0.0</string>
+    <key>CFBundleExecutable</key>
+    <string>magic-sand</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSCameraUsageDescription</key>
+    <string>Magic Sand utilise la caméra Kinect Xbox 360 pour mesurer le relief du sable.</string>
+</dict>
+</plist>
+EOF
+
+echo "[3/5] Intégration et relocalisation de libfreenect et libusb dans Contents/Frameworks..."
+BIN="${APP_BUNDLE}/Contents/MacOS/magic-sand"
+FW="${APP_BUNDLE}/Contents/Frameworks"
+
+bundle_dylib() {
+    local dep_path="$1"
+    local base_name
+    base_name="$(basename "${dep_path}")"
+    if [[ ! -f "${FW}/${base_name}" ]]; then
+        cp -L "${dep_path}" "${FW}/${base_name}"
+        chmod 755 "${FW}/${base_name}"
+        install_name_tool -id "@executable_path/../Frameworks/${base_name}" "${FW}/${base_name}"
+    fi
+}
+
+# Trouve les dylibs Homebrew / locales liées au binaire (freenect + usb)
+for dep in $(otool -L "${BIN}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb"); do
+    if [[ -f "${dep}" ]]; then
+        bundle_dylib "${dep}"
+        base_name="$(basename "${dep}")"
+        install_name_tool -change "${dep}" "@executable_path/../Frameworks/${base_name}" "${BIN}"
+    fi
+done
+
+# Relocalise aussi les dépendances internes (ex. libfreenect -> libusb-1.0)
+for fw_lib in "${FW}"/*.dylib; do
+    [[ -f "${fw_lib}" ]] || continue
+    for subdep in $(otool -L "${fw_lib}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb"); do
+        if [[ "${subdep}" != @executable_path/* && -f "${subdep}" ]]; then
+            bundle_dylib "${subdep}"
+            sub_base="$(basename "${subdep}")"
+            install_name_tool -change "${subdep}" "@executable_path/../Frameworks/${sub_base}" "${fw_lib}"
+        fi
+    done
+done
+
+echo "[4/5] Signature ad-hoc du bundle (compatibilité Apple Silicon)..."
+codesign --force --deep --sign - "${APP_BUNDLE}"
+
+echo "[5/5] Création de l'image disque ${DMG_NAME}..."
+STAGING="$(mktemp -d)"
+cp -R "${APP_BUNDLE}" "${STAGING}/"
+ln -s /Applications "${STAGING}/Applications"
+hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGING}" -ov -format UDZO "${DMG_PATH}"
+rm -rf "${STAGING}"
+
+echo ""
+echo "Terminé ! Paquet macOS prêt : ${DMG_PATH}"
+echo "Pour l'installer sur le Mac : ouvrir le .dmg, glisser « Magic Sand » dans Applications."
+echo "Première ouverture (sans certificat Apple payant) : Clic droit -> Ouvrir."
