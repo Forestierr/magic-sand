@@ -1,0 +1,23 @@
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Captures & sorties temporaires
+/output/
+*.ppm
+*.pgm
+*.raw
+
+# Node / Tauri (app desktop)
+node_modules/
+dist/
+app/src-tauri/target/
+
+# OS & éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

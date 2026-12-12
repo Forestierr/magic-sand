@@ -1,0 +1,6 @@
+[package]
+name = "sand-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Traitement de profondeur, statistiques, palettes topographiques et simulateur Magic Sand"

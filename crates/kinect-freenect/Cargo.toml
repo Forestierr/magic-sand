@@ -1,0 +1,12 @@
+[package]
+name = "kinect-freenect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Wrapper Rust sûr autour de libfreenect pour la Kinect Xbox 360 (1414/1473)"
+
+[features]
+default = ["freenect"]
+# Active le lien natif avec la bibliothèque C libfreenect.
+# Désactiver (--no-default-features) permet de compiler et tester sans libfreenect installé.
+freenect = []

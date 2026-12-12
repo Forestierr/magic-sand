@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kinect-freenect",
+    "crates/sand-core",
+    "tools/kinect-test",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+authors = ["Magic Sand v2 Contributors"]
