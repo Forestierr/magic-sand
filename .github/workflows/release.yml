@@ -6,6 +6,9 @@ on:
       - "v*"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-macos:
     name: macOS (${{ matrix.arch }})
@@ -68,3 +71,44 @@ jobs:
         with:
           name: magic-sand-v2-windows-x86_64
           path: target/release/magic-sand.exe
+
+  publish-release:
+    name: Publier la GitHub Release
+    needs: [build-macos, build-linux, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Télécharger tous les paquets compilés
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Ajouter le Guide Enseignant PDF
+        run: cp docs/Guide_Enseignant_Magic_Sand.pdf release-assets/
+      - name: Créer ou mettre à jour la GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          NOTES=$(cat <<'EOF'
+          ## Magic Sand v2 — Paquets prêts à l'emploi
+
+          - **macOS Apple Silicon (M1 / M2 / M3 / M4)** : téléchargez `Magic-Sand-v2-macos-arm64.dmg`
+          - **macOS Intel** : téléchargez `Magic-Sand-v2-macos-x86_64.dmg`
+          - **Linux (x86_64)** : téléchargez `magic-sand-v2-linux-x86_64.tar.gz`
+          - **Windows (x86_64 — mode simulateur)** : téléchargez `magic-sand.exe`
+          - **Documentation** : `Guide_Enseignant_Magic_Sand.pdf` (aussi inclus dans le `.dmg`)
+
+          > **Première ouverture sur Mac** : glissez `Magic Sand` dans *Applications*, puis faites **Clic droit → Ouvrir** une seule fois.
+          EOF
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "Magic Sand ${TAG}" \
+              --notes "${NOTES}"
+          fi
