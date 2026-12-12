@@ -44,3 +44,13 @@ Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de r
 - **Niveau de l'eau** : faites glisser le curseur pour faire monter ou descendre la mer (pratique si les élèves ont déplacé beaucoup de sable).
 - **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Volcan & Lave*, *Banquise*, *Planète Mars*).
 - **Quitter** : en fin de séance, cliquez sur le bouton rouge **« Quitter »** en haut à droite.
+
+---
+
+## 5. Les 3 jeux & l'addon Pluie en classe
+
+- **🐟 Animaux & Mamans** *(touche `M`)* : une Maman Poisson (dans l'eau) et une Maman Lapin (sur terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour aider les petits à rejoindre leur maman (ils deviennent arc-en-ciel !).
+- **🦈 Animaux 2 Joueurs** *(touches `1` à `4`)* : le bac est divisé en deux moitiés (Joueur 1 / Joueur 2). Attirez les poissons (nourriture) et les lapins (peaux) de votre côté tout en évitant les requins !
+- **🏝️ Façonne une Île** : les élèves modèlent une île du monde (Australie, Islande, Madagascar, Groenland, Crète, Sicile, Royaume-Uni, Bornholm, Ærø) en suivant le contour lumineux projeté sur le sable (vert = parfait, rouge = creuser, jaune = ajouter).
+- **🌧️ Pluie & Rivières** : activez l'écoulement d'eau et cliquez sur **Averse** (ou placez simplement votre main au-dessus d'une montagne pour faire pleuvoir dessous !).
+

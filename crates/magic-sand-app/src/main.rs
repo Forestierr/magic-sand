@@ -1,9 +1,9 @@
 //! Application autonome temps réel Magic Sand v2.
 //!
-//! - Embarque l'interface web + palettes XML directement dans le binaire (100 % autonome pour `.app`/`.dmg`)
+//! - Embarque l'interface web + palettes XML + masques des 9 îles directement dans le binaire
 //! - Ouvre automatiquement le tableau de bord enseignant dans le navigateur par défaut
-//! - Diffuse la carte d'élévation filtrée (`640×480` @ 30 Hz) + aperçu RGB (`320×240`) via WebSocket
-//! - Gère la calibration automatique par 4 cibles lumineuses + sauvegarde automatique des réglages
+//! - Diffuse la carte d'élévation filtrée (`640×480` @ 30 Hz), l'eau (`120×90`) et l'état des 3 jeux via WebSocket
+//! - Gère la calibration automatique par 4 cibles lumineuses + sauvegarde automatique des réglages & records
 
 mod paths;
 mod state;
@@ -23,12 +23,16 @@ use kinect_freenect::{
     DepthFormat, KinectConfig, KinectStream, StreamStatus, KINECT_HEIGHT, KINECT_PIXELS,
     KINECT_WIDTH,
 };
+use sand_core::games::{WATER_H, WATER_W};
 use sand_core::{
-    builtin_colormaps, detect_bright_spot, solve_from_four_spots, BasePlane, ColorMap,
-    DepthFilter, DetectedSpot, QuadCorners, Roi, VirtualSandbox,
+    builtin_colormaps, detect_bright_spot, solve_from_four_spots, ActiveGame, BasePlane, ColorMap,
+    DepthFilter, DetectedSpot, GameEngine, QuadCorners, Roi, TerrainView, VirtualSandbox,
 };
 
-use paths::{embedded_web_file, open_in_browser, user_settings_path, EMBED_CLASSIC_XML, EMBED_SANDY_XML};
+use paths::{
+    embedded_web_file, open_in_browser, user_scores_path, user_settings_path, EMBED_CLASSIC_XML,
+    EMBED_SANDY_XML,
+};
 use state::{
     build_state_message, json_bool, json_f32, json_str, AppSettings, ProjectorMode, SourceMode,
 };
@@ -36,20 +40,23 @@ use ws::{compute_accept_key, read_ws_frame, write_ws_binary, write_ws_pong, writ
 
 const PACKET_ELEVATION_I16: u8 = 0x01;
 const PACKET_RGB_HALF: u8 = 0x02;
+const PACKET_WATER_U8: u8 = 0x03;
 const INVALID_ELEVATION_I16: i16 = i16::MIN;
 
 struct ClientSlot {
     is_projector: bool,
     want_rgb: Arc<AtomicBool>,
     pending_text: Arc<Mutex<Vec<String>>>,
+    pending_game: Arc<Mutex<Option<String>>>,
     pending_elev: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
+    pending_water: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
     pending_rgb: Arc<Mutex<Option<Arc<Vec<u8>>>>>,
     alive: Arc<AtomicBool>,
 }
 
 /// Machine à états pour la calibration automatique par 4 cibles lumineuses.
 struct AutoCalibRunner {
-    step: usize, // 0 = dark, 1..=4 = spots 0..3
+    step: usize,
     step_started: Instant,
     dark_rgb: Option<Vec<u8>>,
     spots: Vec<DetectedSpot>,
@@ -93,15 +100,19 @@ struct SharedApp {
     colormaps: Vec<ColorMap>,
     filter: DepthFilter,
     simulator: VirtualSandbox,
+    game: GameEngine,
     settings_path: PathBuf,
+    scores_path: PathBuf,
     kinect_status: String,
     kinect_connected: bool,
     kinect_fps: f32,
     using_virtual: bool,
     projector_clients: usize,
     last_filtered_mm: Vec<f32>,
+    last_elev_mm: Vec<f32>,
     last_rgb_full: Option<Vec<u8>>,
     state_dirty: bool,
+    game_dirty: bool,
     save_dirty_since: Option<Instant>,
     pending_notice: Option<String>,
     auto_calib: Option<AutoCalibRunner>,
@@ -187,6 +198,7 @@ fn main() {
 
     let dev_web_dir = if dev_mode { resolve_dev_web_dir() } else { None };
     let settings_path = custom_settings_path.unwrap_or_else(user_settings_path);
+    let scores_path = user_scores_path(&settings_path);
     let mut settings = AppSettings::load_or_default(&settings_path);
     if force_mock {
         settings.source_mode = SourceMode::Virtual;
@@ -195,6 +207,8 @@ fn main() {
     let colormaps = load_all_colormaps();
     let filter = DepthFilter::new(KINECT_WIDTH, KINECT_HEIGHT, settings.filter, settings.roi);
     let simulator = VirtualSandbox::new(KINECT_WIDTH, KINECT_HEIGHT);
+    let mut game = GameEngine::new();
+    game.load_scores(&scores_path);
     let shutdown = Arc::new(AtomicBool::new(false));
 
     let shared = Arc::new(Mutex::new(SharedApp {
@@ -202,7 +216,9 @@ fn main() {
         colormaps,
         filter,
         simulator,
+        game,
         settings_path: settings_path.clone(),
+        scores_path: scores_path.clone(),
         kinect_status: if force_mock {
             "Mode bac virtuel".to_string()
         } else {
@@ -213,8 +229,10 @@ fn main() {
         using_virtual: true,
         projector_clients: 0,
         last_filtered_mm: vec![0.0; KINECT_PIXELS],
+        last_elev_mm: vec![-3276.8; KINECT_PIXELS],
         last_rgb_full: None,
         state_dirty: true,
+        game_dirty: true,
         save_dirty_since: None,
         pending_notice: None,
         auto_calib: None,
@@ -290,9 +308,9 @@ fn main() {
         }
     }
 
-    // Sauvegarde finale avant arrêt propre.
     if let Ok(app) = shared.lock() {
         let _ = app.settings.save(&app.settings_path);
+        app.game.save_scores(&app.scores_path);
     }
     println!("Magic Sand v2 arrêté proprement.");
 }
@@ -306,14 +324,16 @@ fn run_pipeline_loop(
     let mut tick = 0u64;
     let mut last_kinect_seq = 0u64;
     let mut last_state_broadcast = Instant::now();
+    let mut last_tick_time = Instant::now();
 
     while !shutdown.load(Ordering::Relaxed) {
         let frame_start = Instant::now();
+        let dt = last_tick_time.elapsed().as_secs_f32().clamp(0.01, 0.08);
+        last_tick_time = frame_start;
         tick += 1;
 
         let snap = kinect_stream.as_ref().map(|k| k.snapshot());
 
-        // Compte le nombre réel de fenêtres projecteur connectées.
         let active_projectors = clients
             .lock()
             .map(|list| {
@@ -323,7 +343,7 @@ fn run_pipeline_loop(
             })
             .unwrap_or(0);
 
-        let (elev_pkt, rgb_pkt, state_msg) = {
+        let (elev_pkt, water_pkt, rgb_pkt, state_msg, game_msg) = {
             let mut app = shared.lock().unwrap();
 
             if app.projector_clients != active_projectors {
@@ -399,10 +419,8 @@ fn run_pipeline_loop(
                 }
             }
 
-            // Avancement de la calibration automatique par 4 cibles lumineuses si active.
             step_auto_calib(&mut app);
 
-            // Sauvegarde automatique différée (1,2 s après la dernière modification).
             if let Some(since) = app.save_dirty_since {
                 if since.elapsed() >= Duration::from_millis(1200) {
                     let path = app.settings_path.clone();
@@ -433,23 +451,63 @@ fn run_pipeline_loop(
 
                 let w = KINECT_WIDTH as usize;
                 let h = KINECT_HEIGHT as usize;
+                app.last_elev_mm.resize(KINECT_PIXELS, -3276.8);
+
                 for y in 0..h {
                     let in_y = full || (y >= roi.min_y() && y < roi.max_y());
                     let row = y * w;
                     for x in 0..w {
+                        let idx = row + x;
                         let in_roi = in_y && (full || (x >= roi.min_x() && x < roi.max_x()));
-                        let d = app.last_filtered_mm[row + x];
-                        let encoded: i16 = if !in_roi || d <= 0.0 {
-                            INVALID_ELEVATION_I16
+                        let d = app.last_filtered_mm[idx];
+                        let (elev_f, encoded): (f32, i16) = if !in_roi || d <= 0.0 {
+                            (-3276.8, INVALID_ELEVATION_I16)
                         } else if let Some(elev) = plane.elevation_mm(x as f32, y as f32, d, sea_offset) {
-                            (elev * 10.0).round().clamp(-32000.0, 32000.0) as i16
+                            let enc = (elev * 10.0).round().clamp(-32000.0, 32000.0) as i16;
+                            (elev, enc)
                         } else {
-                            INVALID_ELEVATION_I16
+                            (-3276.8, INVALID_ELEVATION_I16)
                         };
+                        app.last_elev_mm[idx] = elev_f;
                         buf.extend_from_slice(&encoded.to_le_bytes());
                     }
                 }
                 Some(Arc::new(buf))
+            } else {
+                None
+            };
+
+            // Avance la simulation des 3 jeux + addon Pluie/Eau sur la carte d'élévation courante.
+            let roi = app.settings.roi;
+            let elev_slice = app.last_elev_mm.clone();
+            let terrain = TerrainView {
+                width: KINECT_WIDTH as usize,
+                height: KINECT_HEIGHT as usize,
+                roi_x: roi.x as usize,
+                roi_y: roi.y as usize,
+                roi_w: roi.width as usize,
+                roi_h: roi.height as usize,
+                elev_mm: &elev_slice,
+            };
+            app.game.step(dt, &terrain);
+
+            // Paquet eau binaire (120x90 u8 = 10,8 Ko) uniquement si l'addon Eau est actif.
+            let water_pkt = if app.game.water.enabled {
+                let mut wbuf = Vec::with_capacity(5 + WATER_W * WATER_H);
+                wbuf.push(PACKET_WATER_U8);
+                wbuf.extend_from_slice(&(WATER_W as u16).to_le_bytes());
+                wbuf.extend_from_slice(&(WATER_H as u16).to_le_bytes());
+                wbuf.extend_from_slice(&app.game.water.encode_u8());
+                Some(Arc::new(wbuf))
+            } else {
+                None
+            };
+
+            // Trame JSON jeu (envoyée à chaque tick si un jeu tourne, ou quand l'état change).
+            let has_active_game = !matches!(app.game.active, ActiveGame::None);
+            let game_msg = if has_active_game || app.game_dirty || tick % 15 == 0 {
+                app.game_dirty = false;
+                Some(app.game.frame_json())
             } else {
                 None
             };
@@ -493,7 +551,7 @@ fn run_pipeline_loop(
                     None
                 };
 
-            (elev_pkt, rgb_pkt, state_msg)
+            (elev_pkt, water_pkt, rgb_pkt, state_msg, game_msg)
         };
 
         if let Ok(mut list) = clients.lock() {
@@ -506,9 +564,19 @@ fn run_pipeline_loop(
                         }
                     }
                 }
+                if let Some(ref gmsg) = game_msg {
+                    if let Ok(mut slot) = c.pending_game.lock() {
+                        *slot = Some(gmsg.clone());
+                    }
+                }
                 if let Some(ref pkt) = elev_pkt {
                     if let Ok(mut slot) = c.pending_elev.lock() {
                         *slot = Some(Arc::clone(pkt));
+                    }
+                }
+                if let Some(ref wpkt) = water_pkt {
+                    if let Ok(mut slot) = c.pending_water.lock() {
+                        *slot = Some(Arc::clone(wpkt));
                     }
                 }
                 if c.want_rgb.load(Ordering::Relaxed) {
@@ -534,7 +602,6 @@ fn step_auto_calib(app: &mut SharedApp) {
         return;
     };
 
-    // Attend 650 ms par étape pour laisser le projecteur afficher et la Kinect stabiliser l'exposition.
     if runner.step_started.elapsed() < Duration::from_millis(650) {
         return;
     }
@@ -680,7 +747,6 @@ fn handle_connection(
         return;
     }
 
-    // En mode --dev, recharge depuis app/web/ ; sinon sert directement les ressources embarquées.
     if let Some(dir) = dev_web_dir {
         let file_path = dir.join(file_rel);
         if let Ok(bytes) = fs::read(&file_path) {
@@ -762,7 +828,9 @@ fn handle_websocket(
 
     let want_rgb = Arc::new(AtomicBool::new(false));
     let pending_text = Arc::new(Mutex::new(Vec::new()));
+    let pending_game = Arc::new(Mutex::new(None));
     let pending_elev = Arc::new(Mutex::new(None));
+    let pending_water = Arc::new(Mutex::new(None));
     let pending_rgb = Arc::new(Mutex::new(None));
     let alive = Arc::new(AtomicBool::new(true));
 
@@ -781,6 +849,10 @@ fn handle_websocket(
         if write_ws_text(&mut stream, &initial).is_err() {
             return;
         }
+        let g = app.game.frame_json();
+        if write_ws_text(&mut stream, &g).is_err() {
+            return;
+        }
     }
 
     if let Ok(mut list) = clients.lock() {
@@ -788,7 +860,9 @@ fn handle_websocket(
             is_projector,
             want_rgb: Arc::clone(&want_rgb),
             pending_text: Arc::clone(&pending_text),
+            pending_game: Arc::clone(&pending_game),
             pending_elev: Arc::clone(&pending_elev),
+            pending_water: Arc::clone(&pending_water),
             pending_rgb: Arc::clone(&pending_rgb),
             alive: Arc::clone(&alive),
         });
@@ -820,16 +894,26 @@ fn handle_websocket(
             }
         }
 
-        let elev = pending_elev.lock().unwrap().take();
-        if let Some(pkt) = elev {
+        if let Some(gmsg) = pending_game.lock().unwrap().take() {
+            if write_ws_text(&mut stream, &gmsg).is_err() {
+                break;
+            }
+        }
+
+        if let Some(pkt) = pending_elev.lock().unwrap().take() {
             if write_ws_binary(&mut stream, &pkt).is_err() {
                 break;
             }
         }
 
+        if let Some(wpkt) = pending_water.lock().unwrap().take() {
+            if write_ws_binary(&mut stream, &wpkt).is_err() {
+                break;
+            }
+        }
+
         if want_rgb.load(Ordering::Relaxed) {
-            let rgb = pending_rgb.lock().unwrap().take();
-            if let Some(pkt) = rgb {
+            if let Some(pkt) = pending_rgb.lock().unwrap().take() {
                 if write_ws_binary(&mut stream, &pkt).is_err() {
                     break;
                 }
@@ -892,7 +976,6 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                     );
                     app.settings.base_plane = plane;
                     app.settings.sea_level_mm = 0.0;
-                    // Règle un plafond de détection confortable (~30 cm au-dessus du sable) pour ignorer les mains.
                     let auto_ceiling = (center_dist - 320.0).clamp(350.0, 1200.0);
                     app.settings.filter.ceiling_depth_mm = auto_ceiling;
                     let new_filter = app.settings.filter;
@@ -997,9 +1080,141 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             app.pending_notice = Some("Sable virtuel aplati.".to_string());
             app.state_dirty = true;
         }
+        // --- Commandes des 3 Jeux & Addon Pluie/Eau ---
+        "game_stop" => {
+            let scores_path = app.scores_path.clone();
+            app.game.stop_game();
+            app.game.save_scores(&scores_path);
+            app.game_dirty = true;
+            app.pending_notice = Some("Retour en mode Topographie libre.".to_string());
+            app.state_dirty = true;
+        }
+        "game_start_mothers" => {
+            let roi = app.settings.roi;
+            let elev = app.last_elev_mm.clone();
+            let tv = TerrainView {
+                width: KINECT_WIDTH as usize,
+                height: KINECT_HEIGHT as usize,
+                roi_x: roi.x as usize,
+                roi_y: roi.y as usize,
+                roi_w: roi.width as usize,
+                roi_h: roi.height as usize,
+                elev_mm: &elev,
+            };
+            app.game.start_mothers(&tv);
+            app.settings.projector_mode = ProjectorMode::Topo;
+            app.game_dirty = true;
+            app.pending_notice = Some("Jeu lancé : Les Animaux et leurs Mamans !".to_string());
+            app.state_dirty = true;
+        }
+        "game_relocate_mothers" => {
+            let roi = app.settings.roi;
+            let elev = app.last_elev_mm.clone();
+            let tv = TerrainView {
+                width: KINECT_WIDTH as usize,
+                height: KINECT_HEIGHT as usize,
+                roi_x: roi.x as usize,
+                roi_y: roi.y as usize,
+                roi_w: roi.width as usize,
+                roi_h: roi.height as usize,
+                elev_mm: &elev,
+            };
+            if let ActiveGame::Boids(ref mut b) = app.game.active {
+                b.relocate_mothers(&tv);
+            }
+            app.game_dirty = true;
+        }
+        "game_start_sandimals" => {
+            let diff = json_f32(txt, "difficulty").unwrap_or(2.0).round().clamp(0.0, 3.0) as u8;
+            let dur = json_f32(txt, "duration_secs").unwrap_or(300.0).clamp(30.0, 900.0);
+            let roi = app.settings.roi;
+            let elev = app.last_elev_mm.clone();
+            let tv = TerrainView {
+                width: KINECT_WIDTH as usize,
+                height: KINECT_HEIGHT as usize,
+                roi_x: roi.x as usize,
+                roi_y: roi.y as usize,
+                roi_w: roi.width as usize,
+                roi_h: roi.height as usize,
+                elev_mm: &elev,
+            };
+            app.game.start_sandimals_2p(&tv, diff, dur);
+            app.settings.projector_mode = ProjectorMode::Topo;
+            app.game_dirty = true;
+            let label = match diff {
+                0 => "Débutant",
+                1 => "Novice",
+                2 => "Standard",
+                _ => "Expert",
+            };
+            app.pending_notice = Some(format!("Jeu 2 joueurs lancé ({label}) !"));
+            app.state_dirty = true;
+        }
+        "game_start_island" => {
+            let id_opt = json_str(txt, "island_id").filter(|s| !s.is_empty() && s != "random");
+            let free = json_bool(txt, "free_practice").unwrap_or(false);
+            app.game.start_island(id_opt.as_deref(), free);
+            app.settings.projector_mode = ProjectorMode::Topo;
+            app.game_dirty = true;
+            let mode_txt = if free { "mode libre" } else { "mode chronométré" };
+            app.pending_notice = Some(format!("Jeu « Façonne une Île » lancé ({mode_txt}) !"));
+            app.state_dirty = true;
+        }
+        "game_island_select" => {
+            if let Some(id) = json_str(txt, "island_id") {
+                if let ActiveGame::Island(ref mut ig) = app.game.active {
+                    ig.select_island(&id);
+                    app.game_dirty = true;
+                }
+            }
+        }
+        "game_island_next" => {
+            let scores_path = app.scores_path.clone();
+            if let ActiveGame::Island(ref mut ig) = app.game.active {
+                ig.next_phase();
+            }
+            app.game.save_scores(&scores_path);
+            app.game_dirty = true;
+        }
+        "water_toggle" => {
+            if let Some(en) = json_bool(txt, "enabled") {
+                app.game.water.enabled = en;
+                if !en {
+                    app.game.water.rain_continuous = false;
+                }
+            }
+            if let Some(r) = json_bool(txt, "rain") {
+                app.game.water.rain_continuous = r;
+                if r {
+                    app.game.water.enabled = true;
+                }
+            }
+            if let Some(hr) = json_bool(txt, "hand_rain") {
+                app.game.water.hand_rain = hr;
+            }
+            app.game_dirty = true;
+        }
+        "water_rainstorm" => {
+            app.game.water.trigger_rainstorm();
+            app.game_dirty = true;
+            app.pending_notice = Some("Averse déclenchée sur le bac !".to_string());
+            app.state_dirty = true;
+        }
+        "water_clear" => {
+            app.game.water.clear();
+            app.game_dirty = true;
+        }
+        "water_drop" => {
+            if let (Some(nx), Some(ny)) = (json_f32(txt, "nx"), json_f32(txt, "ny")) {
+                app.game.water.enabled = true;
+                app.game.water.add_rain_at(nx, ny, 0.055, 22.0);
+            }
+        }
         "shutdown" => {
             let path = app.settings_path.clone();
+            let sp = app.scores_path.clone();
             let _ = app.settings.save(&path);
+            app.game.save_scores(&sp);
             app.shutdown.store(true, Ordering::Relaxed);
         }
         _ => {}

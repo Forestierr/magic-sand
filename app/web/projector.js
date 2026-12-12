@@ -1,4 +1,5 @@
 import { SandWebGLRenderer } from "/shader_renderer.js";
+import { GameOverlayRenderer } from "/game_overlay.js";
 
 const glCanvas = document.getElementById("projGlCanvas");
 const overlay = document.getElementById("projOverlay");
@@ -6,6 +7,7 @@ const octx = overlay.getContext("2d");
 const calibHelp = document.getElementById("calibHelp");
 
 const renderer = new SandWebGLRenderer(glCanvas, { isProjector: true });
+const gameOverlay = new GameOverlayRenderer({ isProjector: true });
 
 let ws = null;
 let appState = null;
@@ -30,16 +32,21 @@ function connectWs() {
                 if (msg.lut) renderer.updateLut(msg.lut);
                 const isGrid = msg.settings.projector_mode === "calibration_grid";
                 calibHelp.style.display = isGrid ? "block" : "none";
+            } else if (msg.type === "game") {
+                gameOverlay.setGameState(msg);
             }
             return;
         }
         const buf = new Uint8Array(ev.data);
         if (buf.length < 5) return;
-        if (buf[0] === 1) {
-            const w = buf[1] | (buf[2] << 8);
-            const h = buf[3] | (buf[4] << 8);
+        const pktType = buf[0];
+        const w = buf[1] | (buf[2] << 8);
+        const h = buf[3] | (buf[4] << 8);
+        if (pktType === 1) {
             const i16 = new Int16Array(ev.data.slice(5));
             renderer.updateElevationFromI16(w, h, i16);
+        } else if (pktType === 3) {
+            gameOverlay.updateWaterBytes(w, h, buf.subarray(5));
         }
     };
 
@@ -65,10 +72,15 @@ function drawOverlay() {
     }
     octx.clearRect(0, 0, w, h);
 
-    if (!appState || appState.settings.projector_mode !== "calibration_grid") return;
+    if (!appState) return;
+
+    // 1. Dessine les jeux & l'eau dynamique (quand en mode topographie)
+    gameOverlay.draw(octx, w, h, appState.settings);
+
+    // 2. Poignées de cadrage en mode calibration_grid
+    if (appState.settings.projector_mode !== "calibration_grid") return;
 
     const corners = getCornerList(appState.settings);
-    // Bordure du quadrilatère
     octx.strokeStyle = "#facc15";
     octx.lineWidth = 3;
     octx.beginPath();
@@ -81,7 +93,6 @@ function drawOverlay() {
     octx.closePath();
     octx.stroke();
 
-    // Poignées rondes aux 4 coins
     for (const c of corners) {
         const px = c.x * w;
         const py = c.y * h;
@@ -139,7 +150,6 @@ overlay.addEventListener("pointerup", () => {
     }
 });
 
-// --- Plein écran + masquage automatique du curseur ---
 function toggleFullscreen() {
     if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -167,7 +177,7 @@ function resetCursorTimer() {
 window.addEventListener("mousemove", resetCursorTimer);
 resetCursorTimer();
 
-// Raccourcis clavier (F = plein écran, Espace = Lancer/Pause, W = Blanc, G = Mire)
+// Raccourcis clavier (compatibles Magic-Sand-old : 1-4 = Sandimals 2P, M = Mamans, F = Plein écran, Espace = Pause/Run)
 window.addEventListener("keydown", (e) => {
     if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
@@ -179,6 +189,10 @@ window.addEventListener("keydown", (e) => {
         sendCmd({ cmd: "update_settings", projector_mode: "setup_white" });
     } else if (e.key === "g" || e.key === "G") {
         sendCmd({ cmd: "update_settings", projector_mode: "calibration_grid" });
+    } else if (e.key === "m" || e.key === "M") {
+        sendCmd({ cmd: "game_start_mothers" });
+    } else if (["1", "2", "3", "4"].includes(e.key)) {
+        sendCmd({ cmd: "game_start_sandimals", difficulty: parseInt(e.key, 10) - 1, duration_secs: 300 });
     }
 });
 

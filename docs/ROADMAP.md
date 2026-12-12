@@ -23,7 +23,9 @@
 - [x] Binaire autonome (interface web + palettes embarquées + ouverture automatique du navigateur)
 - [x] Packaging automatisé : `scripts/package-macos.sh` (`.app`/`.dmg` embarquant `libfreenect` + `libusb`), `scripts/package-linux.sh`, workflow GitHub Actions multi-OS (`.github/workflows/release.yml`) et `docs/GUIDE_ENSEIGNANT.md`
 
-## Phase 3 — Modes pédagogiques & Jeux (V2)
-- [ ] Thèmes visuels variés (Terre, Volcan/Lave, Banquise, Désert, Mars)
-- [ ] Simulation dynamique d'eau / pluie sur GPU (bassins versants, barrages)
-- [ ] Portage et traduction en français des jeux de `Magic-Sand-old` (*Animaux du bac*, *Reproduis une île/pays*)
+## Phase 3 — Modes pédagogiques, Jeux & Addons (terminée)
+- [x] Thèmes visuels variés (Topographie Magic-Sand, Sable naturel, Volcan & Lave, Banquise, Planète Mars)
+- [x] Addon **Pluie & Écoulement d'eau** (simulation cellulaire temps réel, pluie continue, nuage sous la main, averse, séchage)
+- [x] Jeu 1 : **Les Animaux et leurs Mamans** (Maman Poisson + Maman Lapin + bébés arc-en-ciel quand réunis)
+- [x] Jeu 2 : **Les Animaux du bac — 2 Joueurs** (4 niveaux, poissons en banc, requins chasseurs, lapins, scores Nourriture + Peaux, chrono)
+- [x] Jeu 3 : **Façonne une Île** (9 îles officielles de `Magic-Sand-old`, score DICE temps réel, contour projeté, carte d'écart vert/rouge/jaune, records persistés, mode chronométré & libre)

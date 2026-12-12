@@ -1,4 +1,5 @@
 import { SandWebGLRenderer } from "/shader_renderer.js";
+import { GameOverlayRenderer } from "/game_overlay.js";
 
 const glCanvas = document.getElementById("glCanvas");
 const rgbCanvas = document.getElementById("rgbCanvas");
@@ -7,6 +8,9 @@ const overlayCanvas = document.getElementById("overlayCanvas");
 const overlayCtx = overlayCanvas.getContext("2d");
 
 const renderer = new SandWebGLRenderer(glCanvas, { isProjector: false });
+const gameOverlay = new GameOverlayRenderer({ isProjector: false });
+let gameUiTab = "none"; // onglet jeu sélectionné dans la sidebar
+let islandsPopulated = false;
 
 let ws = null;
 let appState = null;
@@ -70,6 +74,8 @@ function connectWs() {
             const msg = JSON.parse(ev.data);
             if (msg.type === "state") {
                 handleStateUpdate(msg);
+            } else if (msg.type === "game") {
+                handleGameUpdate(msg);
             }
             return;
         }
@@ -84,6 +90,8 @@ function connectWs() {
             renderer.updateElevationFromI16(w, h, i16);
         } else if (pktType === 2 && currentView === "rgb") {
             drawRgbPreview(w, h, buf.subarray(5));
+        } else if (pktType === 3) {
+            gameOverlay.updateWaterBytes(w, h, buf.subarray(5));
         }
     };
 
@@ -200,9 +208,43 @@ function handleStateUpdate(state) {
 
     renderThemeList(state.colormaps, s.colormap_id);
 
+    if (!islandsPopulated && state.islands && state.islands.length > 0) {
+        islandsPopulated = true;
+        const sel = document.getElementById("selIsland");
+        sel.innerHTML = `<option value="random">🎲 Île aléatoire</option>`;
+        for (const isl of state.islands) {
+            const opt = document.createElement("option");
+            opt.value = isl.id;
+            opt.textContent = isl.name;
+            sel.appendChild(opt);
+        }
+    }
+
     if (wizardStep > 0) {
         refreshWizardStatus();
     }
+}
+
+function handleGameUpdate(msg) {
+    gameOverlay.setGameState(msg);
+    if (msg.water) {
+        document.getElementById("chkWaterEnabled").checked = !!msg.water.enabled;
+        document.getElementById("chkWaterRain").checked = !!msg.water.rain;
+        document.getElementById("chkWaterHand").checked = !!msg.water.hand_rain;
+    }
+    if (msg.kind && msg.kind !== "none" && gameUiTab !== msg.kind) {
+        selectGameTab(msg.kind);
+    }
+    document.querySelectorAll("[data-game]").forEach((btn) => {
+        btn.classList.toggle("mode-active", btn.dataset.game === msg.kind);
+    });
+}
+
+function selectGameTab(kind) {
+    gameUiTab = kind;
+    document.getElementById("panelMothers").classList.toggle("hidden", kind !== "mothers");
+    document.getElementById("panel2P").classList.toggle("hidden", kind !== "sandimals_2p");
+    document.getElementById("panelIsland").classList.toggle("hidden", kind !== "island");
 }
 
 function setInputVal(id, value) {
@@ -377,6 +419,10 @@ function drawOverlay() {
 
     if (!appState) return;
     const s = appState.settings;
+
+    if (currentView !== "rgb") {
+        gameOverlay.draw(overlayCtx, w, h, s);
+    }
 
     const isSubRoi = s.roi_x > 0 || s.roi_y > 0 || s.roi_w < 640 || s.roi_h < 480;
     if (isSubRoi || drawingRoiMode) {
@@ -591,12 +637,89 @@ document.getElementById("btnResetAll").onclick = () => sendCmd({ cmd: "reset_set
 document.getElementById("btnSimReset").onclick = () => sendCmd({ cmd: "sim_reset" });
 document.getElementById("btnSimFlatten").onclick = () => sendCmd({ cmd: "sim_flatten" });
 
+// --- Contrôles des 3 Jeux Magic-Sand ---
+document.getElementById("btnGameNone").onclick = () => {
+    selectGameTab("none");
+    sendCmd({ cmd: "game_stop" });
+};
+
+document.getElementById("btnGameMothers").onclick = () => {
+    selectGameTab("mothers");
+    sendCmd({ cmd: "game_start_mothers" });
+};
+document.getElementById("btnRelocateMothers").onclick = () => {
+    sendCmd({ cmd: "game_relocate_mothers" });
+};
+document.getElementById("btnRestartMothers").onclick = () => {
+    sendCmd({ cmd: "game_start_mothers" });
+};
+
+document.getElementById("btnGame2P").onclick = () => {
+    selectGameTab("sandimals_2p");
+    const diff = parseInt(document.getElementById("sel2PDiff").value, 10);
+    const dur = parseInt(document.getElementById("sel2PDur").value, 10);
+    sendCmd({ cmd: "game_start_sandimals", difficulty: diff, duration_secs: dur });
+};
+document.getElementById("btnLaunch2P").onclick = () => {
+    const diff = parseInt(document.getElementById("sel2PDiff").value, 10);
+    const dur = parseInt(document.getElementById("sel2PDur").value, 10);
+    sendCmd({ cmd: "game_start_sandimals", difficulty: diff, duration_secs: dur });
+};
+
+document.getElementById("btnGameIsland").onclick = () => {
+    selectGameTab("island");
+    const id = document.getElementById("selIsland").value || "random";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true });
+};
+document.getElementById("selIsland").onchange = (e) => {
+    if (e.target.value !== "random") {
+        sendCmd({ cmd: "game_island_select", island_id: e.target.value });
+    }
+};
+document.getElementById("btnIslandTimed").onclick = () => {
+    const id = document.getElementById("selIsland").value || "random";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: false });
+};
+document.getElementById("btnIslandFree").onclick = () => {
+    const id = document.getElementById("selIsland").value || "random";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true });
+};
+document.getElementById("btnIslandNext").onclick = () => {
+    sendCmd({ cmd: "game_island_next" });
+};
+
+// --- Contrôles Addon Pluie & Rivières ---
+document.getElementById("chkWaterEnabled").onchange = (e) => {
+    sendCmd({ cmd: "water_toggle", enabled: e.target.checked });
+};
+document.getElementById("chkWaterRain").onchange = (e) => {
+    sendCmd({ cmd: "water_toggle", rain: e.target.checked });
+};
+document.getElementById("chkWaterHand").onchange = (e) => {
+    sendCmd({ cmd: "water_toggle", hand_rain: e.target.checked });
+};
+document.getElementById("btnRainstorm").onclick = () => {
+    sendCmd({ cmd: "water_rainstorm" });
+};
+document.getElementById("btnWaterClear").onclick = () => {
+    sendCmd({ cmd: "water_clear" });
+};
+
+// Raccourcis clavier (compatibles Magic-Sand-old : 1-4 = Sandimals 2P, M = Mamans, Espace = Pause/Run)
 window.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT") return;
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (e.code === "Space" && appState) {
         e.preventDefault();
         const next = appState.settings.projector_mode === "topo" ? "pause_black" : "topo";
         updateSettings({ projector_mode: next });
+    } else if (e.key === "m" || e.key === "M") {
+        selectGameTab("mothers");
+        sendCmd({ cmd: "game_start_mothers" });
+    } else if (["1", "2", "3", "4"].includes(e.key)) {
+        const diff = parseInt(e.key, 10) - 1;
+        document.getElementById("sel2PDiff").value = String(diff);
+        selectGameTab("sandimals_2p");
+        sendCmd({ cmd: "game_start_sandimals", difficulty: diff, duration_secs: 300 });
     }
 });
 

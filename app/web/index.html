@@ -153,6 +153,82 @@
                 </label>
             </div>
 
+            <!-- Les 3 Jeux de Magic-Sand + Addon Pluie & Eau -->
+            <div class="card">
+                <h2>Jeux éducatifs (Magic-Sand)</h2>
+                <div class="mode-grid">
+                    <button class="btn small mode-active" id="btnGameNone" data-game="none">🗺️ Libre</button>
+                    <button class="btn small" id="btnGameMothers" data-game="mothers">🐟 Mamans</button>
+                    <button class="btn small" id="btnGame2P" data-game="sandimals_2p">🦈 2 Joueurs</button>
+                    <button class="btn small" id="btnGameIsland" data-game="island">🏝️ Îles</button>
+                </div>
+
+                <!-- Options Jeu 1 : Les Animaux et leurs Mamans -->
+                <div class="game-subpanel hidden" id="panelMothers">
+                    <div class="game-info">
+                        Creusez des rivières et bâtissez des ponts pour aider les poissons et les lapins à retrouver leurs mamans !
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn small primary" id="btnRelocateMothers">Déplacer les mamans</button>
+                        <button class="btn small" id="btnRestartMothers">Recommencer</button>
+                    </div>
+                </div>
+
+                <!-- Options Jeu 2 : Les Animaux du bac (2 Joueurs) -->
+                <div class="game-subpanel hidden" id="panel2P">
+                    <div class="game-info">
+                        Bac séparé en 2 : attirez le maximum de poissons (nourriture) et de lapins (peaux) de votre côté !
+                    </div>
+                    <div class="btn-row">
+                        <select class="select-input" id="sel2PDiff" style="flex:1;">
+                            <option value="0">1 — Débutant (10 poissons, 0 requin)</option>
+                            <option value="1">2 — Novice (15 poissons, 1 requin)</option>
+                            <option value="2" selected>3 — Standard (20 poissons, 2 requins)</option>
+                            <option value="3">4 — Expert (30 poissons, 2 requins)</option>
+                        </select>
+                        <select class="select-input" id="sel2PDur" style="width:92px;">
+                            <option value="120">2 min</option>
+                            <option value="300" selected>5 min</option>
+                        </select>
+                    </div>
+                    <button class="btn small primary" id="btnLaunch2P">Lancer la partie 2 joueurs</button>
+                </div>
+
+                <!-- Options Jeu 3 : Façonne une Île -->
+                <div class="game-subpanel hidden" id="panelIsland">
+                    <div class="game-info">
+                        Modelez dans le sable la silhouette de l'île demandée ! Vert = parfait, Rouge = creuser, Jaune = ajouter.
+                    </div>
+                    <select class="select-input" id="selIsland"></select>
+                    <div class="btn-row">
+                        <button class="btn small primary" id="btnIslandTimed">Partie chronométrée</button>
+                        <button class="btn small" id="btnIslandFree">Mode libre</button>
+                    </div>
+                    <button class="btn small success" id="btnIslandNext">Étape suivante →</button>
+                </div>
+            </div>
+
+            <!-- Addon Pluie & Écoulement d'eau -->
+            <div class="card">
+                <h2>Addon : Pluie & Rivières</h2>
+                <label class="toggle-row">
+                    <span>Activer l'écoulement d'eau</span>
+                    <input type="checkbox" id="chkWaterEnabled" />
+                </label>
+                <label class="toggle-row">
+                    <span>Pluie continue sur tout le bac</span>
+                    <input type="checkbox" id="chkWaterRain" />
+                </label>
+                <label class="toggle-row">
+                    <span>Nuage sous la main (main au-dessus du bac)</span>
+                    <input type="checkbox" id="chkWaterHand" checked />
+                </label>
+                <div class="btn-row">
+                    <button class="btn small primary" id="btnRainstorm">🌧️ Averse</button>
+                    <button class="btn small" id="btnWaterClear">☀️ Sécher</button>
+                </div>
+            </div>
+
             <!-- Palettes / Thèmes -->
             <div class="card">
                 <h2>Thème visuel</h2>

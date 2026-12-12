@@ -432,8 +432,10 @@ pub fn build_state_message(
         None => "null".to_string(),
     };
 
+    let islands_json = sand_core::GameEngine::islands_catalog_json();
+
     format!(
-        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"projector_clients\":{},\"auto_calib_status\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"lut\":{}}}",
+        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"projector_clients\":{},\"auto_calib_status\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"islands\":{},\"lut\":{}}}",
         escape_json(kinect_status),
         kinect_connected,
         kinect_fps,
@@ -443,6 +445,7 @@ pub fn build_state_message(
         notice_json,
         settings.to_json_pretty().replace('\n', ""),
         maps_json,
+        islands_json,
         lut_str
     )
 }

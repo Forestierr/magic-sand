@@ -14,6 +14,7 @@ const EMBED_STYLE_CSS: &[u8] = include_bytes!("../../../app/web/style.css");
 const EMBED_SHADER_JS: &[u8] = include_bytes!("../../../app/web/shader_renderer.js");
 const EMBED_APP_JS: &[u8] = include_bytes!("../../../app/web/app.js");
 const EMBED_PROJECTOR_JS: &[u8] = include_bytes!("../../../app/web/projector.js");
+const EMBED_GAME_OVERLAY_JS: &[u8] = include_bytes!("../../../app/web/game_overlay.js");
 
 // Palettes XML de Magic-Sand-old embarquées dans le binaire.
 pub const EMBED_CLASSIC_XML: &str = include_str!("../../../assets/colorMaps/HeightColorMap.xml");
@@ -28,8 +29,17 @@ pub fn embedded_web_file(rel_path: &str) -> Option<(&'static str, &'static [u8])
         "shader_renderer.js" => Some(("application/javascript; charset=utf-8", EMBED_SHADER_JS)),
         "app.js" => Some(("application/javascript; charset=utf-8", EMBED_APP_JS)),
         "projector.js" => Some(("application/javascript; charset=utf-8", EMBED_PROJECTOR_JS)),
+        "game_overlay.js" => Some(("application/javascript; charset=utf-8", EMBED_GAME_OVERLAY_JS)),
         _ => None,
     }
+}
+
+/// Chemin de sauvegarde des records des jeux (à côté de `settings.json`).
+pub fn user_scores_path(settings_path: &std::path::Path) -> PathBuf {
+    settings_path
+        .parent()
+        .map(|p| p.join("scores.txt"))
+        .unwrap_or_else(|| PathBuf::from("scores.txt"))
 }
 
 /// Dossier de configuration utilisateur standard selon l'OS (inscriptible même depuis `/Applications`).
