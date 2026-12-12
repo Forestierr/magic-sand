@@ -64,23 +64,41 @@ EOF
 echo "[3/5] Intégration et relocalisation de libfreenect et libusb dans Contents/Frameworks..."
 BIN="${APP_BUNDLE}/Contents/MacOS/magic-sand"
 FW="${APP_BUNDLE}/Contents/Frameworks"
+BREW_LIB="$(brew --prefix 2>/dev/null || echo /opt/homebrew)/lib"
+
+resolve_dylib() {
+    local dep="$1"
+    if [[ -f "${dep}" ]]; then
+        echo "${dep}"
+        return 0
+    fi
+    local base
+    base="$(basename "${dep}")"
+    for dir in "${BREW_LIB}" "/opt/homebrew/lib" "/usr/local/lib"; do
+        if [[ -f "${dir}/${base}" ]]; then
+            echo "${dir}/${base}"
+            return 0
+        fi
+    done
+    return 1
+}
 
 bundle_dylib() {
-    local dep_path="$1"
+    local src_path="$1"
     local base_name
-    base_name="$(basename "${dep_path}")"
+    base_name="$(basename "${src_path}")"
     if [[ ! -f "${FW}/${base_name}" ]]; then
-        cp -L "${dep_path}" "${FW}/${base_name}"
+        cp -L "${src_path}" "${FW}/${base_name}"
         chmod 755 "${FW}/${base_name}"
         install_name_tool -id "@executable_path/../Frameworks/${base_name}" "${FW}/${base_name}"
     fi
 }
 
-# Trouve les dylibs Homebrew / locales liées au binaire (freenect + usb)
-for dep in $(otool -L "${BIN}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb"); do
-    if [[ -f "${dep}" ]]; then
-        bundle_dylib "${dep}"
-        base_name="$(basename "${dep}")"
+# Trouve les dylibs Homebrew / @rpath liées au binaire (freenect + usb)
+for dep in $(otool -L "${BIN}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb" || true); do
+    if src="$(resolve_dylib "${dep}")"; then
+        bundle_dylib "${src}"
+        base_name="$(basename "${src}")"
         install_name_tool -change "${dep}" "@executable_path/../Frameworks/${base_name}" "${BIN}"
     fi
 done
@@ -88,14 +106,20 @@ done
 # Relocalise aussi les dépendances internes (ex. libfreenect -> libusb-1.0)
 for fw_lib in "${FW}"/*.dylib; do
     [[ -f "${fw_lib}" ]] || continue
-    for subdep in $(otool -L "${fw_lib}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb"); do
-        if [[ "${subdep}" != @executable_path/* && -f "${subdep}" ]]; then
-            bundle_dylib "${subdep}"
-            sub_base="$(basename "${subdep}")"
-            install_name_tool -change "${subdep}" "@executable_path/../Frameworks/${sub_base}" "${fw_lib}"
+    for subdep in $(otool -L "${fw_lib}" | awk 'NR>1 {print $1}' | grep -E "freenect|usb" || true); do
+        if [[ "${subdep}" != @executable_path/* ]]; then
+            if src="$(resolve_dylib "${subdep}")"; then
+                bundle_dylib "${src}"
+                sub_base="$(basename "${src}")"
+                install_name_tool -change "${subdep}" "@executable_path/../Frameworks/${sub_base}" "${fw_lib}"
+            fi
         fi
     done
 done
+
+echo "Bibliothèques embarquées dans Contents/Frameworks :"
+ls -lh "${FW}"
+otool -L "${BIN}"
 
 echo "[4/5] Signature ad-hoc du bundle (compatibilité Apple Silicon)..."
 codesign --force --deep --sign - "${APP_BUNDLE}"
