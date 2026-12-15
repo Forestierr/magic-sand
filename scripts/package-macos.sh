@@ -40,7 +40,9 @@ elif [[ -f "${ROOT_DIR}/assets/icons/icon.icns" ]]; then
     cp "${ROOT_DIR}/assets/icons/icon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
 
-cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
+APP_VERSION="${APP_VERSION:-2.1.0}"
+
+cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -52,9 +54,9 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
     <key>CFBundleIdentifier</key>
     <string>org.magicsand.v2</string>
     <key>CFBundleVersion</key>
-    <string>2.0.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.0</string>
+    <string>${APP_VERSION}</string>
     <key>CFBundleExecutable</key>
     <string>magic-sand</string>
     <key>CFBundlePackageType</key>
@@ -65,6 +67,11 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<'EOF'
     <string>12.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSCameraUsageDescription</key>
     <string>Magic Sand utilise la caméra Kinect Xbox 360 pour mesurer le relief du sable.</string>
 </dict>

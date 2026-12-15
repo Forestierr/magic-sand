@@ -42,10 +42,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install libfreenect-dev
+      - name: Install libfreenect-dev & WebKit2GTK
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfreenect-dev libusb-1.0-0-dev pkg-config
+          sudo apt-get install -y libfreenect-dev libusb-1.0-0-dev pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Run unit tests
         run: cargo test --workspace
       - name: Package Linux archive
@@ -57,15 +57,15 @@ jobs:
           path: dist/*.tar.gz
 
   build-windows:
-    name: Windows (x86_64 - simulateur / prêt libfreenect)
+    name: Windows (x86_64 - fenêtre native / simulateur)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test & build binary (no-default-features fallback until freenect.dll bundled)
+      - name: Test & build binary (native WebView2, no freenect.dll required)
         run: |
           cargo test --workspace --no-default-features
-          cargo build --release -p magic-sand-app --no-default-features
+          cargo build --release -p magic-sand-app --no-default-features --features native-window
       - name: Upload Windows binary
         uses: actions/upload-artifact@v7
         with:
@@ -96,13 +96,23 @@ jobs:
           NOTES=$(cat <<'EOF'
           ## Magic Sand v2 — Paquets prêts à l'emploi
 
-          - **macOS Apple Silicon (M1 / M2 / M3 / M4)** : téléchargez `Magic-Sand-v2-macos-arm64.dmg`
-          - **macOS Intel** : téléchargez `Magic-Sand-v2-macos-x86_64.dmg`
-          - **Linux (x86_64)** : téléchargez `magic-sand-v2-linux-x86_64.tar.gz`
-          - **Windows (x86_64 — mode simulateur)** : téléchargez `magic-sand.exe`
-          - **Documentation** : `Guide_Enseignant_Magic_Sand.pdf` (aussi inclus dans le `.dmg`)
+          ### Installation rapide en 1 commande (macOS & Linux — recommandé sur Mac M1/M2/M3/M4)
 
-          > **Première ouverture sur Mac** : glissez `Magic Sand` dans *Applications*, puis faites **Clic droit → Ouvrir** une seule fois.
+          Installe **Magic Sand** directement dans *Applications* **sans aucun passage par les Réglages Système** :
+
+          ```bash
+          curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash
+          ```
+
+          Pour désinstaller proprement : glissez simplement `Magic Sand` dans la Corbeille (ou lancez la commande avec `| bash -s -- --uninstall`).
+
+          ### Téléchargement manuel
+
+          - **macOS Apple Silicon (M1 / M2 / M3 / M4)** : `Magic-Sand-v2-macos-arm64.dmg`
+          - **macOS Intel** : `Magic-Sand-v2-macos-x86_64.dmg`
+          - **Linux (x86_64)** : `magic-sand-v2-linux-x86_64.tar.gz`
+          - **Windows (x86_64 — mode simulateur)** : `magic-sand.exe`
+          - **Documentation** : `Guide_Enseignant_Magic_Sand.pdf` (aussi inclus dans le `.dmg`)
           EOF
           )
           if gh release view "${TAG}" >/dev/null 2>&1; then

@@ -12,15 +12,18 @@ Bienvenue dans **Magic Sand** ! Ce guide explique en 2 minutes comment démarrer
 
 ---
 
-## 2. Démarrer l'application (2 clics)
+## 2. Installer et démarrer l'application
 
-1. Double-cliquez sur l'icône **Magic Sand** dans vos *Applications*.
-   *(Lors de la toute première ouverture sur Mac, faites **Clic droit → Ouvrir**, puis cliquez sur **Ouvrir**. Les fois suivantes, un simple double-clic suffira.)*
-2. Votre navigateur s'ouvre automatiquement sur le **Tableau de bord Magic Sand**.
-3. Vérifiez les 3 voyants en haut :
-   - 🟢 **Kinect 1414** : la caméra fonctionne.
-   - Cliquez sur **« Ouvrir le Projecteur ↗ »**, glissez cette deuxième fenêtre sur l'écran du vidéoprojecteur, puis appuyez sur la touche **`F`** pour la mettre en plein écran → le voyant passe au vert 🟢 **Projecteur connecté**.
-   - 🟢 **Bac calibré** : vos réglages précédents sont rechargés automatiquement !
+- **Première installation sur Mac (1 seule commande, sans passer par les Réglages)** : ouvrez *Terminal* et collez :
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash
+  ```
+- **Lancer Magic Sand** : double-cliquez sur l'icône **Magic Sand** dans vos *Applications*.
+  La fenêtre **Tableau de bord Magic Sand** s'ouvre directement (sans passer par le navigateur).
+- Vérifiez les 3 voyants en haut :
+  - 🟢 **Kinect 1414** : la caméra fonctionne.
+  - Cliquez sur **« Ouvrir le Projecteur ↗ »** (ou `⌘P`) : si le vidéoprojecteur est branché en écran étendu, la fenêtre **Projecteur** s'ouvre **automatiquement en plein écran dessus** → le voyant passe au vert 🟢 **Projecteur connecté** *(sinon appuyez sur **`F`** ou double-cliquez pour basculer le plein écran)*.
+  - 🟢 **Bac calibré** : vos réglages précédents sont rechargés automatiquement !
 
 ---
 
@@ -43,7 +46,7 @@ Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de r
 - **▶ Lancer (Topo)** : reprend la projection.
 - **Niveau de l'eau** : faites glisser le curseur pour faire monter ou descendre la mer (pratique si les élèves ont déplacé beaucoup de sable).
 - **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Volcan & Lave*, *Banquise*, *Planète Mars*).
-- **Quitter** : en fin de séance, cliquez sur le bouton rouge **« Quitter »** en haut à droite.
+- **Quitter** : en fin de séance, fermez simplement la fenêtre principale (`⌘Q` sur Mac) ou cliquez sur le bouton rouge **« Quitter »** en haut à droite. Les deux fenêtres se ferment proprement.
 
 ---
 

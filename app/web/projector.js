@@ -151,6 +151,10 @@ overlay.addEventListener("pointerup", () => {
 });
 
 function toggleFullscreen() {
+    if (window.__MAGIC_SAND_NATIVE__) {
+        sendCmd({ cmd: "toggle_projector_fullscreen" });
+        return;
+    }
     if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
     } else {
@@ -181,6 +185,8 @@ resetCursorTimer();
 window.addEventListener("keydown", (e) => {
     if (e.key === "f" || e.key === "F") {
         toggleFullscreen();
+    } else if (e.key === "Escape" && window.__MAGIC_SAND_NATIVE__) {
+        sendCmd({ cmd: "exit_projector_fullscreen" });
     } else if (e.code === "Space" && appState) {
         e.preventDefault();
         const next = appState.settings.projector_mode === "topo" ? "pause_black" : "topo";

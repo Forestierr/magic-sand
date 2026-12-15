@@ -3,16 +3,22 @@ name = "magic-sand-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Application temps réel Magic Sand v2 (serveur HTTP/WebSocket + moteur topographique Kinect)"
+description = "Application temps réel Magic Sand v2 (fenêtres natives + serveur HTTP/WebSocket + moteur topographique Kinect)"
 
 [[bin]]
 name = "magic-sand"
 path = "src/main.rs"
 
 [features]
-default = ["freenect"]
+default = ["freenect", "native-window"]
 freenect = ["kinect-freenect/freenect"]
+native-window = ["dep:tao", "dep:wry", "dep:muda"]
 
 [dependencies]
 kinect-freenect = { path = "../kinect-freenect", default-features = false }
 sand-core = { path = "../sand-core" }
+tao = { version = "0.38", optional = true }
+wry = { version = "0.58", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", optional = true }

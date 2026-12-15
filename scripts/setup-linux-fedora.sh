@@ -10,7 +10,9 @@ sudo dnf install -y \
     libfreenect \
     libfreenect-devel \
     libusb1-devel \
-    pkgconf-pkg-config
+    pkgconf-pkg-config \
+    gtk3-devel \
+    webkit2gtk4.1-devel
 
 echo ""
 echo "[2/3] Installation des règles udev et désactivation du module gspca_kinect..."

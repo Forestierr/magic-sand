@@ -400,11 +400,10 @@ def page_1(ctx):
 
     # Carte Installation Mac (hauteur calculée automatiquement)
     install_text = (
-        "<b>A. Installer l'application (à faire une seule fois) :</b>\n"
-        "  <b>1.</b> Double-cliquez sur le fichier <b>Magic-Sand-v2-macos.dmg</b>.\n"
-        "  <b>2.</b> Glissez l'icône <b>Magic Sand</b> dans le dossier <b>Applications</b>.\n"
-        "  <b>3.</b> <i>Première ouverture uniquement :</i> faites <b>Clic droit → Ouvrir</b> sur Magic Sand, puis cliquez sur <b>Ouvrir</b> "
-        "(macOS affiche une sécurité la 1re fois ; ensuite un simple double-clic suffira toujours !).\n\n"
+        "<b>A. Installer l'application en 1 commande (recommandé, sans passage par les Réglages) :</b>\n"
+        "  <b>1.</b> Ouvrez l'application <b>Terminal</b> sur le Mac et collez cette ligne puis appuyez sur Entrée :\n"
+        "      <tt>curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash</tt>\n"
+        "  <b>2.</b> <b>Magic Sand</b> est aussitôt prêt dans vos <b>Applications</b> (désinstallation : glisser à la Corbeille).\n\n"
         "<b>B. Régler le vidéoprojecteur en « Écran étendu » (très important) :</b>\n"
         "  Sur le Mac, ouvrez <b>Réglages Système → Moniteurs</b>, sélectionnez le vidéoprojecteur et choisissez "
         "<b>« Utiliser comme : Écran étendu »</b> (et <i>non</i> « Recopie vidéo »). Ainsi, vos boutons restent sur l'écran du Mac "
@@ -422,8 +421,9 @@ def page_2(ctx):
     y = draw_section_title(ctx, MARGIN, y, "3", "Démarrer Magic Sand (2 clics chaque matin)")
 
     intro = (
-        "Double-cliquez sur <b>Magic Sand</b> dans vos Applications : votre navigateur s'ouvre automatiquement sur le "
-        "<b>Tableau de bord Enseignant</b>. En haut de la page, <b>3 voyants simples</b> vous indiquent immédiatement si tout est prêt :"
+        "Double-cliquez sur <b>Magic Sand</b> dans vos Applications : la fenêtre native du "
+        "<b>Tableau de bord Enseignant</b> s'ouvre directement (sans passer par le navigateur). "
+        "En haut, <b>3 voyants simples</b> vous indiquent immédiatement si tout est prêt :"
     )
     y += draw_markup(ctx, MARGIN, y, CONTENT_W, intro, font="Sans 9.5", color=C_TEXT) + 12
 
@@ -437,7 +437,7 @@ def page_2(ctx):
         ),
         (
             "Projecteur connecté",
-            "Cliquez sur <b>« Ouvrir le Projecteur »</b>, glissez la 2e fenêtre sur le projecteur puis appuyez sur <b>F</b> (plein écran).",
+            "Cliquez sur <b>« Ouvrir le Projecteur »</b> (⌘P) : la 2e fenêtre s'ouvre <b>automatiquement en plein écran</b> sur le vidéoprojecteur !",
             C_GREEN,
         ),
         (
@@ -680,8 +680,8 @@ def page_4(ctx):
             "Dans <b>Réglages avancés</b>, augmentez légèrement le <b>Plafond de détection</b> (ou refaites l'étape 3 « Sol plat » qui le règle automatiquement).",
         ),
         (
-            "macOS bloque l'application\nà la toute première ouverture",
-            "Faites <b>Clic droit → Ouvrir</b> sur <b>Magic Sand</b> dans Applications, puis confirmez <b>Ouvrir</b> (ou <i>Réglages → Confidentialité et sécurité → Ouvrir quand même</i>).",
+            "macOS bloque l'application\n(installée via .dmg)",
+            "Utilisez la commande Terminal d'installation (page 1) pour éviter ce blocage, ou ouvrez <i>Réglages Système → Confidentialité et sécurité → Ouvrir quand même</i>.",
         ),
     ]
 

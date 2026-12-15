@@ -18,11 +18,28 @@ Réécriture moderne, multiplateforme (**macOS**, **Windows**, **Linux**) et **u
 
 ---
 
+## Installation rapide (macOS & Linux — 1 commande)
+
+Ouvrez le **Terminal** et collez cette commande (installe `Magic Sand.app` directement dans *Applications* sur Mac **sans aucun blocage dans les Réglages Système**) :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash
+```
+
+- **Désinstaller** : fermez Magic Sand (`⌘Q`) et glissez simplement l'app à la Corbeille, ou lancez :
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash -s -- --uninstall
+  ```
+- **Téléchargement manuel** : disponible dans [GitHub Releases](https://github.com/Forestierr/magic-sand/releases) (`.dmg` macOS Apple Silicon / Intel, `.tar.gz` Linux, `.exe` Windows).
+
+---
+
 ## Fonctionnalités
 
+- **Application desktop native (macOS / Windows / Linux)** : plus besoin de navigateur ! Une fenêtre native pour le **Tableau de bord** et une seconde fenêtre native pour le **Projecteur** qui s'ouvre **automatiquement en plein écran sur le vidéoprojecteur** dès qu'un 2ᵉ écran est détecté. Fermer la fenêtre (`⌘Q`) arrête tout proprement.
 - **Topographie temps réel (60 FPS WebGL2)** : rendu fluide avec courbes de niveau majeures/mineures, relief ombré 3D et 5 thèmes visuels (*Topographie Magic-Sand*, *Sable naturel*, *Volcan & Lave*, *Banquise & Océan*, *Planète Mars*).
 - **Pensé pour la salle de classe** :
-  - **Binaire 100 % autonome** (~900 Ko) embarquant l'interface web, les palettes XML et les cartes d'îles.
+  - **Binaire 100 % autonome** embarquant l'interface web, les palettes XML et les cartes d'îles.
   - **Tableau de bord à 3 voyants** (Kinect / Projecteur / Calibration), bouton **Pause (écran noir)**, curseur rapide **Niveau de l'eau**, aide intégrée et **sauvegarde automatique**.
   - **Assistant de calibration guidé en 4 étapes** en français : écran blanc, tracé de la zone du bac, mesure du sol plat (plan de base + plafond anti-mains), et alignement projecteur (**calibration automatique par 4 cibles lumineuses** ou **4 poignées jaunes** avec homographie projective exacte).
   - **Mode Bac virtuel intégré** : pour tester, préparer ou démontrer l'application sans Kinect branchée.
@@ -39,6 +56,7 @@ Réécriture moderne, multiplateforme (**macOS**, **Windows**, **Linux**) et **u
 ```text
 magic-sand-v2/
 ├── Cargo.toml                         # Workspace Rust principal
+├── install.sh                         # Installateur / désinstallateur 1 ligne (macOS & Linux)
 ├── README.md                          # Ce fichier
 ├── CREDITS.md                         # Crédits détaillés des projets d'origine
 ├── LICENSE                            # Licence GNU GPL v2 ou ultérieure
@@ -59,7 +77,7 @@ magic-sand-v2/
 ├── crates/
 │   ├── kinect-freenect/               # Wrapper Rust sûr autour de libfreenect (capture + flux continu)
 │   ├── sand-core/                     # Filtrage, plan de base, calibration, palettes, 3 jeux, eau, simulateur
-│   └── magic-sand-app/                # Binaire autonome temps réel (HTTP/WebSocket + ressources embarquées)
+│   └── magic-sand-app/                # Application autonome (fenêtres natives + HTTP/WebSocket + ressources embarquées)
 ├── tools/
 │   └── kinect-test/                   # Outil CLI de diagnostic & capture PNG (RGB + Profondeur)
 ├── app/web/                           # Interface enseignant + fenêtre projecteur WebGL2
@@ -72,9 +90,9 @@ magic-sand-v2/
 
 ### Prérequis
 - **Matériel** : Kinect Xbox 360 modèle **1414** (recommandé) ou **1473**, avec son bloc secteur **12 V** et son câble USB.
-- **Logiciels** : [Rust](https://rustup.rs/) (1.80+), `libfreenect` et `libusb-1.0`.
+- **Logiciels** : [Rust](https://rustup.rs/) (1.92+), `libfreenect`, `libusb-1.0` (et `webkit2gtk-4.1` sur Linux pour les fenêtres natives).
 
-### 1. Installer `libfreenect` (selon votre OS)
+### 1. Installer les dépendances (selon votre OS)
 - **Fedora** : `./scripts/setup-linux-fedora.sh` *(puis rebranchez la Kinect)*
 - **Ubuntu / Debian** : `./scripts/setup-linux-debian.sh` *(puis rebranchez la Kinect)*
 - **macOS** : `./scripts/setup-macos.sh`
@@ -83,8 +101,10 @@ magic-sand-v2/
 ```bash
 cargo run --release -p magic-sand-app
 ```
-Votre navigateur s'ouvre automatiquement sur `http://127.0.0.1:8765/`.
+La fenêtre native **Magic Sand — Tableau de bord** s'ouvre automatiquement (et le bouton **Ouvrir le Projecteur** ouvre une 2ᵉ fenêtre native, directement en plein écran sur le vidéoprojecteur si un 2ᵉ écran est branché).
 - Sans Kinect branchée (mode bac virtuel) : `cargo run --release -p magic-sand-app -- --mock`
+- Ouvrir dans le navigateur web plutôt qu'en fenêtre native : `cargo run --release -p magic-sand-app -- --browser`
+- Compiler sur Linux sans `webkit2gtk` : `cargo run --release -p magic-sand-app --no-default-features --features freenect`
 - Test rapide de capture brute Kinect (PNG) : `cargo run -p kinect-test`
 
 ---

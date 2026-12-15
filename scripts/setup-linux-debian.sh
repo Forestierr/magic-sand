@@ -11,7 +11,9 @@ sudo apt-get install -y \
     libfreenect-dev \
     libfreenect-bin \
     libusb-1.0-0-dev \
-    pkg-config
+    pkg-config \
+    libgtk-3-dev \
+    libwebkit2gtk-4.1-dev
 
 echo ""
 echo "[2/2] Installation des règles udev et désactivation du module gspca_kinect..."

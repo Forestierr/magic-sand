@@ -1,13 +1,25 @@
 //! Application autonome temps réel Magic Sand v2.
 //!
 //! - Embarque l'interface web + palettes XML + masques des 9 îles directement dans le binaire
-//! - Ouvre automatiquement le tableau de bord enseignant dans le navigateur par défaut
+//! - Ouvre une fenêtre native (et une 2e fenêtre native pour le vidéoprojecteur, plein écran auto)
+//! - Fallback navigateur disponible via `--browser` (ou mode serveur seul `--no-browser`)
 //! - Diffuse la carte d'élévation filtrée (`640×480` @ 30 Hz), l'eau (`120×90`) et l'état des 3 jeux via WebSocket
 //! - Gère la calibration automatique par 4 cibles lumineuses + sauvegarde automatique des réglages & records
 
+#[cfg(feature = "native-window")]
+mod native_ui;
 mod paths;
 mod state;
 mod ws;
+
+#[derive(Debug, Clone, Copy)]
+pub enum UiCommand {
+    OpenProjector,
+    CloseProjector,
+    ToggleProjectorFullscreen,
+    ExitProjectorFullscreen,
+    Quit,
+}
 
 use std::env;
 use std::fs;
@@ -117,6 +129,7 @@ struct SharedApp {
     pending_notice: Option<String>,
     auto_calib: Option<AutoCalibRunner>,
     shutdown: Arc<AtomicBool>,
+    ui_sender: Option<Arc<dyn Fn(UiCommand) + Send + Sync>>,
 }
 
 fn load_all_colormaps() -> Vec<ColorMap> {
@@ -160,6 +173,7 @@ fn bind_with_fallback(preferred_port: u16) -> Result<(TcpListener, u16), std::io
 fn main() {
     let mut preferred_port: u16 = 8765;
     let mut force_mock = false;
+    let mut use_browser = false;
     let mut no_browser = false;
     let mut dev_mode = false;
     let mut custom_settings_path: Option<PathBuf> = None;
@@ -178,6 +192,7 @@ fn main() {
                 }
             }
             "--mock" => force_mock = true,
+            "--browser" => use_browser = true,
             "--no-browser" => no_browser = true,
             "--dev" => dev_mode = true,
             "-h" | "--help" => {
@@ -186,12 +201,14 @@ fn main() {
                      Options :\n\
                      \x20 --port <port>       Port HTTP/WebSocket local (défaut : 8765)\n\
                      \x20 --mock              Force le mode Bac Virtuel sans ouvrir la Kinect\n\
-                     \x20 --no-browser        N'ouvre pas automatiquement le navigateur au démarrage\n\
+                     \x20 --browser           Ouvre dans le navigateur web au lieu des fenêtres natives\n\
+                     \x20 --no-browser        Mode serveur seul (sans fenêtre ni navigateur)\n\
                      \x20 --dev               Sert app/web depuis le disque (rechargement à chaud)\n\
                      \x20 --settings <path>   Chemin personnalisé du fichier settings.json"
                 );
                 return;
             }
+            other if other.starts_with("-psn_") => {}
             other => eprintln!("Option ignorée : {other}"),
         }
     }
@@ -237,6 +254,7 @@ fn main() {
         pending_notice: None,
         auto_calib: None,
         shutdown: Arc::clone(&shutdown),
+        ui_sender: None,
     }));
 
     let clients: Arc<Mutex<Vec<ClientSlot>>> = Arc::new(Mutex::new(Vec::new()));
@@ -283,36 +301,80 @@ fn main() {
     );
     println!("=========================================================");
 
+    // Thread serveur HTTP / WebSocket
+    let http_handle = {
+        let dev_dir_bg = dev_web_dir.clone();
+        let shared_bg = Arc::clone(&shared);
+        let clients_bg = Arc::clone(&clients);
+        let shutdown_bg = Arc::clone(&shutdown);
+        thread::Builder::new()
+            .name("http-server".to_string())
+            .spawn(move || {
+                while !shutdown_bg.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _addr)) => {
+                            let _ = stream.set_nonblocking(false);
+                            let dev_dir_c = dev_dir_bg.clone();
+                            let shared_c = Arc::clone(&shared_bg);
+                            let clients_c = Arc::clone(&clients_bg);
+                            thread::spawn(move || {
+                                handle_connection(
+                                    stream,
+                                    dev_dir_c.as_deref(),
+                                    shared_c,
+                                    clients_c,
+                                );
+                            });
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(25));
+                        }
+                        Err(e) => {
+                            eprintln!("Erreur accept TCP : {e}");
+                            thread::sleep(Duration::from_millis(50));
+                        }
+                    }
+                }
+            })
+            .expect("Impossible de lancer le serveur HTTP/WebSocket")
+    };
+
+    let shutdown_and_save = {
+        let shared_s = Arc::clone(&shared);
+        let shutdown_s = Arc::clone(&shutdown);
+        move || {
+            if !shutdown_s.swap(true, Ordering::SeqCst) {
+                if let Ok(app) = shared_s.lock() {
+                    let _ = app.settings.save(&app.settings_path);
+                    app.game.save_scores(&app.scores_path);
+                }
+                println!("Magic Sand v2 arrêté proprement.");
+            }
+        }
+    };
+
+    #[cfg(feature = "native-window")]
+    if !use_browser && !no_browser {
+        let shared_reg = Arc::clone(&shared);
+        native_ui::run(
+            port,
+            dev_mode,
+            move |sender| {
+                if let Ok(mut app) = shared_reg.lock() {
+                    app.ui_sender = Some(sender);
+                }
+            },
+            shutdown_and_save,
+        );
+    }
+
+    let _ = use_browser;
     if !no_browser {
         open_in_browser(&url);
     }
 
-    while !shutdown.load(Ordering::Relaxed) {
-        match listener.accept() {
-            Ok((stream, _addr)) => {
-                let _ = stream.set_nonblocking(false);
-                let dev_dir_c = dev_web_dir.clone();
-                let shared_c = Arc::clone(&shared);
-                let clients_c = Arc::clone(&clients);
-                thread::spawn(move || {
-                    handle_connection(stream, dev_dir_c.as_deref(), shared_c, clients_c);
-                });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(25));
-            }
-            Err(e) => {
-                eprintln!("Erreur accept TCP : {e}");
-                thread::sleep(Duration::from_millis(50));
-            }
-        }
-    }
-
-    if let Ok(app) = shared.lock() {
-        let _ = app.settings.save(&app.settings_path);
-        app.game.save_scores(&app.scores_path);
-    }
-    println!("Magic Sand v2 arrêté proprement.");
+    let _ = http_handle.join();
+    shutdown_and_save();
 }
 
 fn run_pipeline_loop(
@@ -1210,12 +1272,42 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                 app.game.water.add_rain_at(nx, ny, 0.055, 22.0);
             }
         }
+        "open_projector" => {
+            if let Some(sender) = app.ui_sender.clone() {
+                drop(app);
+                sender(UiCommand::OpenProjector);
+            }
+        }
+        "close_projector" => {
+            if let Some(sender) = app.ui_sender.clone() {
+                drop(app);
+                sender(UiCommand::CloseProjector);
+            }
+        }
+        "toggle_projector_fullscreen" => {
+            if let Some(sender) = app.ui_sender.clone() {
+                drop(app);
+                sender(UiCommand::ToggleProjectorFullscreen);
+            }
+        }
+        "exit_projector_fullscreen" => {
+            if let Some(sender) = app.ui_sender.clone() {
+                drop(app);
+                sender(UiCommand::ExitProjectorFullscreen);
+            }
+        }
         "shutdown" => {
-            let path = app.settings_path.clone();
-            let sp = app.scores_path.clone();
-            let _ = app.settings.save(&path);
-            app.game.save_scores(&sp);
-            app.shutdown.store(true, Ordering::Relaxed);
+            if !app.shutdown.swap(true, Ordering::SeqCst) {
+                let path = app.settings_path.clone();
+                let sp = app.scores_path.clone();
+                let _ = app.settings.save(&path);
+                app.game.save_scores(&sp);
+                println!("Magic Sand v2 arrêté proprement.");
+            }
+            if let Some(sender) = app.ui_sender.clone() {
+                drop(app);
+                sender(UiCommand::Quit);
+            }
         }
         _ => {}
     }

@@ -57,7 +57,11 @@ function setViewMode(mode) {
 }
 
 function openProjectorWindow() {
-    window.open("/projector", "magic_sand_projector", "width=1280,height=720");
+    if (window.__MAGIC_SAND_NATIVE__) {
+        sendCmd({ cmd: "open_projector" });
+    } else {
+        window.open("/projector", "magic_sand_projector", "width=1280,height=720");
+    }
 }
 
 function connectWs() {
@@ -550,6 +554,10 @@ document.getElementById("helpModal").onclick = (e) => {
 };
 
 document.getElementById("btnQuit").onclick = () => {
+    if (window.__MAGIC_SAND_NATIVE__) {
+        sendCmd({ cmd: "shutdown" });
+        return;
+    }
     if (confirm("Fermer Magic Sand et arrêter la caméra Kinect ?")) {
         sendCmd({ cmd: "shutdown" });
         showToast("Magic Sand arrêté proprement. Vous pouvez fermer cet onglet.");
