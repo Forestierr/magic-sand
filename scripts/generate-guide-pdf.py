@@ -3,7 +3,9 @@
 Génère le Guide Enseignant illustré et imprimable au format PDF (A4, 4 pages) :
     docs/Guide_Enseignant_Magic_Sand.pdf
 
-Utilise Cairo + PangoCairo (natif Linux/Fedora, 100 % vectoriel, UTF-8 complet).
+Design éditorial sobre et structuré (palette cohérente sur les 4 pages :
+Ardoise #0F172A + Bleu Océan #0284C7 + Surfaces claires #F8FAFC / #CBD5E1).
+Utilise Cairo + PangoCairo (100 % vectoriel, UTF-8 complet).
 """
 
 import math
@@ -17,27 +19,31 @@ from gi.repository import Pango, PangoCairo
 
 PAGE_W = 595.28
 PAGE_H = 841.89
-MARGIN = 42.0
+MARGIN = 40.0
 CONTENT_W = PAGE_W - 2 * MARGIN
 
-# Palette éducative claire et lisible à l'impression comme à l'écran
-C_NAVY = (0.075, 0.161, 0.239)       # #13293D
-C_BLUE = (0.055, 0.647, 0.914)       # #0EA5E9
-C_BLUE_DARK = (0.012, 0.412, 0.631)  # #0369A1
-C_BLUE_SOFT = (0.941, 0.976, 1.000)  # #F0F9FF
-C_GREEN = (0.086, 0.639, 0.290)      # #16A34A
-C_GREEN_SOFT = (0.941, 0.992, 0.957) # #F0FDF4
-C_AMBER = (0.851, 0.467, 0.024)      # #D97706
-C_AMBER_SOFT = (1.000, 0.984, 0.922) # #FFFBEB
-C_RED = (0.863, 0.149, 0.149)        # #DC2626
-C_RED_SOFT = (0.996, 0.949, 0.949)   # #FEF2F2
-C_SAND = (0.945, 0.882, 0.725)       # #F1E1B9
-C_SAND_DARK = (0.769, 0.635, 0.396)  # #C4A265
-C_TEXT = (0.145, 0.204, 0.286)       # #253449
-C_MUTED = (0.392, 0.455, 0.545)      # #64748B
-C_CARD = (0.973, 0.980, 0.988)       # #F8FAFC
-C_BORDER = (0.820, 0.863, 0.910)     # #D1DCE8
+# =============================================================================
+# Palette éditoriale unifiée (sobre, structurée, lisible à l'écran et imprimée)
+# =============================================================================
+C_INK = (0.059, 0.090, 0.165)         # #0F172A — Titres & surfaces sombres
+C_SLATE = (0.118, 0.161, 0.231)       # #1E293B — Sous-titres / blocs techniques
+C_TEXT = (0.200, 0.255, 0.333)        # #334155 — Texte courant
+C_MUTED = (0.392, 0.455, 0.545)       # #64748B — Légendes & notes
+C_ACCENT = (0.008, 0.518, 0.780)      # #0284C7 — Couleur principale unique
+C_ACCENT_DARK = (0.012, 0.412, 0.631) # #0369A1 — Texte accent lisible
+C_ACCENT_SOFT = (0.941, 0.976, 1.000) # #F0F9FF — Surface accent très douce
+C_ACCENT_LINE = (0.729, 0.902, 0.992) # #BAE6FD — Filet accent doux
+C_SURFACE = (0.973, 0.980, 0.988)     # #F8FAFC — Fond de carte standard
+C_SURFACE_ALT = (0.945, 0.961, 0.976) # #F1F5F9 — Fond de panneau léger
+C_BORDER = (0.796, 0.835, 0.882)      # #CBD5E1 — Bordure fine standard
 C_WHITE = (1.0, 1.0, 1.0)
+
+# Accents sémantiques discrets (uniquement pour voyants & alerte 12 V)
+C_OK = (0.086, 0.639, 0.290)          # #16A34A — Voyant vert
+C_WARN = (0.706, 0.325, 0.035)        # #B45309 — Alerte 12 V sobre (ambre foncé)
+C_WARN_SOFT = (1.000, 0.984, 0.937)   # #FFFBEF — Fond alerte très doux
+C_SAND = (0.933, 0.875, 0.745)        # #EEDFBE — Sable naturel doux
+C_SAND_LINE = (0.745, 0.643, 0.455)   # #BEA474 — Contour sable
 
 
 def rounded_rect(ctx, x, y, w, h, r=8.0):
@@ -50,7 +56,7 @@ def rounded_rect(ctx, x, y, w, h, r=8.0):
     ctx.close_path()
 
 
-def draw_card(ctx, x, y, w, h, fill=C_CARD, stroke=C_BORDER, radius=10.0, lw=1.0):
+def draw_card(ctx, x, y, w, h, fill=C_SURFACE, stroke=C_BORDER, radius=8.0, lw=0.85, left_bar=None):
     rounded_rect(ctx, x, y, w, h, radius)
     ctx.set_source_rgb(*fill)
     ctx.fill_preserve()
@@ -61,12 +67,62 @@ def draw_card(ctx, x, y, w, h, fill=C_CARD, stroke=C_BORDER, radius=10.0, lw=1.0
     else:
         ctx.new_path()
 
+    if left_bar is not None:
+        ctx.save()
+        rounded_rect(ctx, x, y, w, h, radius)
+        ctx.clip()
+        ctx.set_source_rgb(*left_bar)
+        ctx.rectangle(x, y, 3.5, h)
+        ctx.fill()
+        ctx.restore()
+
+
+def draw_ortho_cable(ctx, pts, color, lw=1.8, radius=8.0):
+    """Trace un câble technique orthogonal avec coudes arrondis propres et connecteurs d'extrémité."""
+    if len(pts) < 2:
+        return
+    ctx.save()
+    ctx.new_path()
+    ctx.move_to(pts[0][0], pts[0][1])
+    for i in range(1, len(pts) - 1):
+        x0, y0 = pts[i - 1]
+        x1, y1 = pts[i]
+        x2, y2 = pts[i + 1]
+        v1x, v1y = x1 - x0, y1 - y0
+        v2x, v2y = x2 - x1, y2 - y1
+        l1 = math.hypot(v1x, v1y)
+        l2 = math.hypot(v2x, v2y)
+        if l1 < 1e-3 or l2 < 1e-3:
+            ctx.line_to(x1, y1)
+            continue
+        r = min(radius, l1 * 0.45, l2 * 0.45)
+        ax = x1 - (v1x / l1) * r
+        ay = y1 - (v1y / l1) * r
+        bx = x1 + (v2x / l2) * r
+        by = y1 + (v2y / l2) * r
+        ctx.line_to(ax, ay)
+        ctx.curve_to(x1, y1, x1, y1, bx, by)
+    ctx.line_to(pts[-1][0], pts[-1][1])
+    ctx.set_source_rgb(*color)
+    ctx.set_line_width(lw)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.stroke()
+
+    # Petits connecteurs ronds aux deux extrémités
+    for ex, ey in (pts[0], pts[-1]):
+        ctx.new_path()
+        ctx.arc(ex, ey, 2.7, 0, 2 * math.pi)
+        ctx.set_source_rgb(*color)
+        ctx.fill()
+    ctx.restore()
+
 
 def escape_pango_amp(markup: str) -> str:
     return markup.replace(" & ", " &amp; ")
 
 
-def make_layout(ctx, width, markup, font="Sans 9.5", align=Pango.Alignment.LEFT, spacing=3.0):
+def make_layout(ctx, width, markup, font="Sans 9.2", align=Pango.Alignment.LEFT, spacing=2.8):
     layout = PangoCairo.create_layout(ctx)
     PangoCairo.context_set_resolution(layout.get_context(), 72.0)
     layout.set_font_description(Pango.FontDescription(font))
@@ -78,22 +134,19 @@ def make_layout(ctx, width, markup, font="Sans 9.5", align=Pango.Alignment.LEFT,
     return layout
 
 
-def draw_markup(ctx, x, y, width, markup, font="Sans 9.5", color=C_TEXT, align=Pango.Alignment.LEFT, spacing=3.0):
-    """Dessine du texte Pango à 72 DPI exacts et retourne la hauteur rendue en points."""
+def draw_markup(ctx, x, y, width, markup, font="Sans 9.2", color=C_TEXT, align=Pango.Alignment.LEFT, spacing=2.8):
     layout = make_layout(ctx, width, markup, font=font, align=align, spacing=spacing)
-
     ctx.save()
     ctx.new_path()
     ctx.set_source_rgb(*color)
     ctx.move_to(x, y)
     PangoCairo.show_layout(ctx, layout)
     ctx.restore()
-
     _, logical = layout.get_pixel_extents()
     return logical.height
 
 
-def measure_markup(ctx, width, markup, font="Sans 9.5", spacing=3.0):
+def measure_markup(ctx, width, markup, font="Sans 9.2", spacing=2.8):
     layout = make_layout(ctx, width, markup, font=font, spacing=spacing)
     _, logical = layout.get_pixel_extents()
     return logical.height
@@ -101,429 +154,492 @@ def measure_markup(ctx, width, markup, font="Sans 9.5", spacing=3.0):
 
 def draw_section_title(ctx, x, y, num_badge, title):
     ctx.save()
-    ctx.new_path()
-    ctx.set_source_rgb(*C_BLUE)
-    ctx.arc(x + 11, y + 10, 11, 0, 2 * math.pi)
-    ctx.fill()
-    draw_markup(ctx, x, y + 4, 22, f"<b>{num_badge}</b>", font="Sans 10.5", color=C_WHITE, align=Pango.Alignment.CENTER)
-    draw_markup(ctx, x + 28, y + 2, CONTENT_W - 28, f"<b>{title}</b>", font="Sans 13.5", color=C_NAVY)
+    draw_card(ctx, x, y + 1, 22, 20, fill=C_ACCENT, stroke=None, radius=5.5)
+    draw_markup(ctx, x, y + 5, 22, f"<b>{num_badge}</b>", font="Sans 9.5", color=C_WHITE, align=Pango.Alignment.CENTER)
+    draw_markup(ctx, x + 30, y + 2, CONTENT_W - 30, f"<b>{title}</b>", font="Sans 12.8", color=C_INK)
     ctx.new_path()
     ctx.set_source_rgb(*C_BORDER)
-    ctx.set_line_width(1.0)
-    ctx.move_to(x + 28, y + 23)
+    ctx.set_line_width(0.85)
+    ctx.move_to(x + 30, y + 23)
     ctx.line_to(x + CONTENT_W, y + 23)
     ctx.stroke()
     ctx.restore()
-    return y + 32
+    return y + 31
 
 
 def draw_footer(ctx, page_num, total_pages=4):
-    y = PAGE_H - 30
+    y = PAGE_H - 28
+    ctx.save()
     ctx.set_source_rgb(*C_BORDER)
-    ctx.set_line_width(0.8)
-    ctx.move_to(MARGIN, y - 6)
-    ctx.line_to(PAGE_W - MARGIN, y - 6)
+    ctx.set_line_width(0.75)
+    ctx.move_to(MARGIN, y - 7)
+    ctx.line_to(PAGE_W - MARGIN, y - 7)
     ctx.stroke()
+    ctx.restore()
     draw_markup(
         ctx,
         MARGIN,
         y,
-        CONTENT_W * 0.72,
-        "Magic Sand v2 — Guide pratique pour la salle de classe (macOS / Linux / Windows)",
-        font="Sans 8",
+        CONTENT_W * 0.74,
+        "Magic Sand v2.2 — Guide pratique pour la salle de classe (macOS / Linux / Windows)",
+        font="Sans 7.8",
         color=C_MUTED,
     )
     draw_markup(
         ctx,
-        MARGIN + CONTENT_W * 0.72,
+        MARGIN + CONTENT_W * 0.74,
         y,
-        CONTENT_W * 0.28,
+        CONTENT_W * 0.26,
         f"<b>Page {page_num} / {total_pages}</b>",
-        font="Sans 8",
-        color=C_NAVY,
+        font="Sans 7.8",
+        color=C_INK,
         align=Pango.Alignment.RIGHT,
     )
 
 
 def draw_wiring_diagram(ctx, x, y, w, h):
-    """Dessine un schéma vectoriel clair du montage complet : Bac, Kinect, Projecteur, 12V, Mac."""
-    draw_card(ctx, x, y, w, h, fill=(0.985, 0.992, 1.0), stroke=C_BLUE, radius=12, lw=1.2)
+    """
+    Schéma technique vectoriel sans aucun croisement ni chevauchement :
+    - Zone gauche : Potence, Kinect 360, Projecteur, cote 80–120 cm, Bac à sable
+    - Couloir central : 3 liaisons orthogonales distinctes (12 V en haut, HDMI au milieu, USB en bas)
+    - Zone droite : Bloc Alimentation 12 V + Ordinateur (Tableau de bord)
+    """
+    draw_card(ctx, x, y, w, h, fill=C_WHITE, stroke=C_BORDER, radius=10, lw=0.95)
+    # Bandeau discret de titre interne
+    draw_card(ctx, x + 0.5, y + 0.5, w - 1, 22, fill=C_SURFACE, stroke=None, radius=9.5)
+    ctx.set_source_rgb(*C_BORDER)
+    ctx.set_line_width(0.7)
+    ctx.move_to(x, y + 22.5)
+    ctx.line_to(x + w, y + 22.5)
+    ctx.stroke()
     draw_markup(
         ctx,
         x + 12,
-        y + 8,
+        y + 6,
         w - 24,
-        "<b>Schéma de branchement complet (vue d'ensemble)</b>",
-        font="Sans 10",
-        color=C_BLUE_DARK,
+        "<b>Schéma de branchement complet — vue d'ensemble</b>",
+        font="Sans 8.8",
+        color=C_INK,
         align=Pango.Alignment.CENTER,
     )
 
-    # --- 1. Potence / Support en haut à gauche ---
-    sx = x + 36
-    sy = y + 36
-    # Cône de lumière du projecteur + champ Kinect vers le bac
+    # Coordonnées relatives lisibles à partir de (x, y)
+    # --- 1. Cône de projection (derrière le matériel) ---
+    proj_cx = x + 193
+    proj_bot = y + 79
+    sand_x = x + 56
+    sand_w = 176
+    sand_top = y + h - 60
+
     ctx.save()
-    ctx.move_to(sx + 135, sy + 28)
-    ctx.line_to(sx + 18, y + h - 55)
-    ctx.line_to(sx + 215, y + h - 55)
+    ctx.move_to(proj_cx - 8, proj_bot)
+    ctx.line_to(proj_cx + 8, proj_bot)
+    ctx.line_to(sand_x + sand_w - 6, sand_top + 10)
+    ctx.line_to(sand_x + 6, sand_top + 10)
     ctx.close_path()
-    pat = cairo.LinearGradient(sx + 115, sy + 28, sx + 115, y + h - 55)
-    pat.add_color_stop_rgba(0, 0.055, 0.647, 0.914, 0.22)
-    pat.add_color_stop_rgba(1, 0.055, 0.647, 0.914, 0.05)
+    pat = cairo.LinearGradient(proj_cx, proj_bot, sand_x + sand_w * 0.5, sand_top + 10)
+    pat.add_color_stop_rgba(0, *C_ACCENT, 0.20)
+    pat.add_color_stop_rgba(1, *C_ACCENT, 0.04)
     ctx.set_source(pat)
     ctx.fill()
     ctx.restore()
 
-    # Barre de support horizontale
-    ctx.set_source_rgb(0.45, 0.50, 0.58)
-    ctx.set_line_width(4.0)
-    ctx.move_to(sx + 22, sy + 12)
-    ctx.line_to(sx + 195, sy + 12)
-    ctx.stroke()
-
-    # Boîtier Kinect Xbox 360
-    draw_card(ctx, sx + 32, sy + 6, 78, 22, fill=(0.15, 0.18, 0.22), stroke=(0.05, 0.05, 0.08), radius=5, lw=1.2)
-    # 3 optiques + LED verte Kinect
-    for ox in (sx + 48, sx + 68, sx + 88):
-        ctx.set_source_rgb(0.35, 0.42, 0.52)
-        ctx.arc(ox, sy + 17, 4.0, 0, 2 * math.pi)
-        ctx.fill()
-    ctx.set_source_rgb(*C_GREEN)
-    ctx.arc(sx + 100, sy + 17, 2.8, 0, 2 * math.pi)
-    ctx.fill()
-    draw_markup(ctx, sx + 18, sy + 30, 108, "<b>Kinect 360 (1414)</b>", font="Sans 8.2", color=C_NAVY, align=Pango.Alignment.CENTER)
-
-    # Boîtier Vidéoprojecteur
-    draw_card(ctx, sx + 126, sy + 4, 64, 26, fill=C_WHITE, stroke=C_NAVY, radius=5, lw=1.3)
-    ctx.set_source_rgb(*C_BLUE)
-    ctx.arc(sx + 146, sy + 24, 6.0, 0, 2 * math.pi)
-    ctx.fill()
-    draw_markup(ctx, sx + 114, sy + 32, 92, "<b>Projecteur</b>", font="Sans 8.2", color=C_NAVY, align=Pango.Alignment.CENTER)
-
-    # Cote de hauteur (80 à 120 cm)
+    # --- 2. Potence / Rail de support ---
+    rail_y = y + 54
     ctx.save()
-    ctx.set_source_rgb(*C_MUTED)
-    ctx.set_line_width(1.0)
-    ctx.set_dash([3, 3])
-    ctx.move_to(sx + 8, sy + 18)
-    ctx.line_to(sx + 8, y + h - 55)
+    ctx.set_source_rgb(0.58, 0.64, 0.72)
+    ctx.set_line_width(3.0)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.move_to(x + 56, rail_y)
+    ctx.line_to(x + 234, rail_y)
     ctx.stroke()
-    ctx.set_dash([])
-    draw_markup(ctx, sx - 26, sy + 68, 68, "<b>80 à\n120 cm</b>", font="Sans 7.8", color=C_MUTED, align=Pango.Alignment.CENTER)
+    # Petits étriers de fixation
+    ctx.set_line_width(1.8)
+    for bx in (x + 102, x + 193):
+        ctx.move_to(bx, rail_y)
+        ctx.line_to(bx, rail_y + 6)
+    ctx.stroke()
     ctx.restore()
 
-    # Bac à sable en bas à gauche
-    bx = sx + 16
-    by = y + h - 62
-    bw = 200
-    bh = 44
-    # Sable coloré (relief topographique stylisé)
+    # --- 3. Boîtier Kinect Xbox 360 (à gauche sur le rail) ---
+    kx, ky, kw, kh = x + 64, y + 58, 76, 22
+    draw_card(ctx, kx, ky, kw, kh, fill=C_INK, stroke=C_SLATE, radius=5, lw=1.0)
+    for ox in (kx + 16, kx + 35, kx + 53):
+        ctx.new_path()
+        ctx.set_source_rgb(0.39, 0.47, 0.57)
+        ctx.arc(ox, ky + 11, 3.6, 0, 2 * math.pi)
+        ctx.fill()
+    # Voyant LED vert Kinect
+    ctx.new_path()
+    ctx.set_source_rgb(*C_OK)
+    ctx.arc(kx + 66, ky + 11, 2.6, 0, 2 * math.pi)
+    ctx.fill()
+    draw_markup(ctx, kx - 8, ky + 25, kw + 16, "<b>Kinect 360 (1414)</b>", font="Sans 7.8", color=C_INK, align=Pango.Alignment.CENTER)
+
+    # --- 4. Boîtier Vidéoprojecteur (à droite sur le rail) ---
+    px_box, py_box, pw_box, ph_box = x + 160, y + 56, 66, 24
+    draw_card(ctx, px_box, py_box, pw_box, ph_box, fill=C_WHITE, stroke=C_INK, radius=5, lw=1.15)
+    # Objectif orienté vers le bac
+    ctx.new_path()
+    ctx.set_source_rgb(*C_ACCENT)
+    ctx.arc(px_box + 33, py_box + ph_box - 2, 5.2, 0, math.pi)
+    ctx.fill()
+    # Grilles de ventilation discrètes
+    ctx.set_source_rgb(*C_BORDER)
+    ctx.set_line_width(1.0)
+    for gx in (px_box + 10, px_box + 14, px_box + 18):
+        ctx.move_to(gx, py_box + 7)
+        ctx.line_to(gx, py_box + 17)
+    ctx.stroke()
+    draw_markup(ctx, px_box - 6, py_box + 27, pw_box + 12, "<b>Projecteur</b>", font="Sans 7.8", color=C_INK, align=Pango.Alignment.CENTER)
+
+    # --- 5. Cote de hauteur 80 à 120 cm (ligne interrompue proprement par une étiquette blanche) ---
+    dim_x = x + 30
+    dim_top = y + 58
+    dim_bot = sand_top + 10
+    dim_mid = (dim_top + dim_bot) * 0.5
     ctx.save()
-    ctx.move_to(bx + 4, by + 18)
-    ctx.curve_to(bx + 45, by - 4, bx + 85, by + 26, bx + 125, by + 4)
-    ctx.curve_to(bx + 155, by - 8, bx + 180, by + 20, bx + bw - 4, by + 14)
-    ctx.line_to(bx + bw - 4, by + bh - 4)
-    ctx.line_to(bx + 4, by + bh - 4)
+    ctx.set_source_rgb(*C_MUTED)
+    ctx.set_line_width(0.9)
+    # Ticks haut et bas
+    ctx.move_to(dim_x - 4, dim_top)
+    ctx.line_to(dim_x + 4, dim_top)
+    ctx.move_to(dim_x - 4, dim_bot)
+    ctx.line_to(dim_x + 4, dim_bot)
+    ctx.stroke()
+    # Segment pointillé supérieur & inférieur (interrompu autour du texte)
+    ctx.set_dash([3, 3])
+    ctx.move_to(dim_x, dim_top)
+    ctx.line_to(dim_x, dim_mid - 16)
+    ctx.move_to(dim_x, dim_mid + 16)
+    ctx.line_to(dim_x, dim_bot)
+    ctx.stroke()
+    ctx.set_dash([])
+    draw_markup(ctx, x + 5, dim_mid - 12, 50, "<b>80 à\n120 cm</b>", font="Sans 7.5", color=C_MUTED, align=Pango.Alignment.CENTER, spacing=1.5)
+    ctx.restore()
+
+    # --- 6. Bac à sable (vue en coupe épurée) ---
+    sand_h = 44
+    # Relief de sable stylisé au-dessus du bord
+    ctx.save()
+    ctx.move_to(sand_x + 6, sand_top + 15)
+    ctx.curve_to(sand_x + 42, sand_top - 1, sand_x + 78, sand_top + 18, sand_x + 114, sand_top + 4)
+    ctx.curve_to(sand_x + 140, sand_top - 6, sand_x + 158, sand_top + 14, sand_x + sand_w - 6, sand_top + 12)
+    ctx.line_to(sand_x + sand_w - 6, sand_top + 24)
+    ctx.line_to(sand_x + 6, sand_top + 24)
     ctx.close_path()
     ctx.set_source_rgb(*C_SAND)
     ctx.fill_preserve()
-    ctx.set_source_rgb(*C_SAND_DARK)
-    ctx.set_line_width(1.2)
+    ctx.set_source_rgb(*C_SAND_LINE)
+    ctx.set_line_width(1.1)
     ctx.stroke()
     ctx.restore()
-    # Cadre en bois du bac
-    draw_card(ctx, bx, by + 10, bw, bh - 10, fill=(0.55, 0.38, 0.22), stroke=(0.35, 0.22, 0.12), radius=4, lw=1.4)
-    draw_markup(ctx, bx, by + 18, bw, "<b>Bac à sable (sable clair / fin)</b>", font="Sans 8.5", color=C_WHITE, align=Pango.Alignment.CENTER)
 
-    # --- 2. Bloc d'alimentation 12 V (en haut à droite) ---
-    px = x + w - 185
-    py = y + 32
-    draw_card(ctx, px, py, 165, 50, fill=C_RED_SOFT, stroke=C_RED, radius=8, lw=1.2)
+    # Caisson bois sobre (slate/bois doux harmonisé)
+    draw_card(ctx, sand_x, sand_top + 12, sand_w, sand_h - 12, fill=C_SLATE, stroke=C_INK, radius=5, lw=1.0)
     draw_markup(
         ctx,
-        px + 8,
-        py + 6,
-        149,
-        "<b>1. Prise électrique (12 V)</b>\n<span foreground='#991B1B'>Obligatoire ! Le voyant vert de la Kinect doit s'allumer.</span>",
-        font="Sans 7.8",
-        color=C_RED,
-    )
-
-    # --- 3. Ordinateur Mac (au milieu à droite) ---
-    mx = x + w - 185
-    my = y + 104
-    draw_card(ctx, mx, my, 165, 98, fill=(0.14, 0.18, 0.25), stroke=C_NAVY, radius=9, lw=1.5)
-    # Écran du Mac stylisé
-    draw_card(ctx, mx + 10, my + 8, 145, 56, fill=(0.08, 0.12, 0.18), stroke=C_BLUE, radius=5, lw=1.0)
-    draw_markup(
-        ctx,
-        mx + 14,
-        my + 15,
-        137,
-        "<b>Mac de l'enseignant</b>\n<span foreground='#7DD3FC'>Tableau de bord Magic Sand</span>\n<span foreground='#86EFAC'>● Kinect  ● Proj.  ● Calibré</span>",
-        font="Sans 7.7",
+        sand_x + 6,
+        sand_top + 21,
+        sand_w - 12,
+        "<b>Bac à sable</b>  <span foreground='#CBD5E1'>(sable clair et fin)</span>",
+        font="Sans 7.9",
         color=C_WHITE,
         align=Pango.Alignment.CENTER,
     )
+
+    # --- 7. Zone droite : Bloc Alimentation 12 V (haut) + Ordinateur (bas) ---
+    rx = x + w - 168
+    rw = 154
+
+    # Bloc 1 : Alimentation 12 V
+    p1_y, p1_h = y + 36, 48
+    draw_card(ctx, rx, p1_y, rw, p1_h, fill=C_WARN_SOFT, stroke=C_BORDER, radius=7, lw=0.9, left_bar=C_WARN)
     draw_markup(
         ctx,
-        mx + 8,
-        my + 70,
-        149,
-        "<b>Adaptateur USB-C → USB-A</b>\ndirect conseillé (éviter les hubs)",
-        font="Sans 7.5",
-        color=(0.82, 0.88, 0.95),
-        align=Pango.Alignment.CENTER,
+        rx + 10,
+        p1_y + 7,
+        rw - 16,
+        "<b>1. Prise électrique 12 V</b>\n<span foreground='#78350F'>Obligatoire : le voyant vert de la Kinect doit s'allumer.</span>",
+        font="Sans 7.4",
+        color=C_WARN,
+        spacing=2.0,
     )
 
-    # --- 4. Câbles colorés reliant les éléments ---
-    # Câble 1 : Rouge (Kinect -> Prise 12V)
-    ctx.new_path()
-    ctx.set_source_rgb(*C_RED)
-    ctx.set_line_width(2.2)
-    ctx.move_to(sx + 108, sy + 14)
-    ctx.curve_to(sx + 165, sy - 6, px - 30, py + 20, px, py + 24)
-    ctx.stroke()
+    # Bloc 2 : Ordinateur de l'enseignant
+    p2_y, p2_h = y + 102, 114
+    draw_card(ctx, rx, p2_y, rw, p2_h, fill=C_INK, stroke=C_SLATE, radius=8, lw=1.0)
+    draw_card(ctx, rx + 9, p2_y + 8, rw - 18, 58, fill=(0.09, 0.13, 0.21), stroke=C_ACCENT, radius=5, lw=0.85)
+    draw_markup(
+        ctx,
+        rx + 12,
+        p2_y + 15,
+        rw - 24,
+        "<b>Ordinateur enseignant</b>\n<span foreground='#7DD3FC'>Tableau de bord Magic Sand</span>\n<span foreground='#86EFAC'>● Kinect  ● Proj.  ● Calibré</span>",
+        font="Sans 7.4",
+        color=C_WHITE,
+        align=Pango.Alignment.CENTER,
+        spacing=2.6,
+    )
+    draw_markup(
+        ctx,
+        rx + 8,
+        p2_y + 73,
+        rw - 16,
+        "<b>macOS • Linux • Windows</b>\n<span foreground='#94A3B8'>Adaptateur USB-C → USB-A direct conseillé (éviter les hubs)</span>",
+        font="Sans 7.1",
+        color=C_WHITE,
+        align=Pango.Alignment.CENTER,
+        spacing=2.0,
+    )
 
-    # Câble 2 : Bleu (Kinect -> Mac USB)
-    ctx.new_path()
-    ctx.set_source_rgb(*C_BLUE)
-    ctx.set_line_width(2.2)
-    ctx.move_to(sx + 104, sy + 24)
-    ctx.curve_to(sx + 155, sy + 72, mx - 55, my + 24, mx, my + 30)
-    ctx.stroke()
+    # --- 8. Les 3 liaisons orthogonales (ZERO croisement, ZERO chevauchement) ---
+    # Câble 1 : Alimentation 12 V (Kinect HAUT -> passe AU-DESSUS du projecteur -> Prise 12 V)
+    c1_y = y + 36
+    draw_ortho_cable(
+        ctx,
+        [(kx + 22, ky), (kx + 22, c1_y), (rx - 18, c1_y), (rx - 18, p1_y + 24), (rx, p1_y + 24)],
+        C_WARN,
+        lw=1.8,
+        radius=7.0,
+    )
+    draw_card(ctx, x + 148, c1_y - 9, 98, 17, fill=C_WARN_SOFT, stroke=C_WARN, radius=4.5, lw=0.8)
+    draw_markup(ctx, x + 150, c1_y - 5, 94, "<b>1. Alimentation 12 V</b>", font="Sans 7.2", color=C_WARN, align=Pango.Alignment.CENTER)
 
-    # Câble 3 : Vert (Projecteur -> Mac HDMI)
-    ctx.new_path()
-    ctx.set_source_rgb(*C_GREEN)
-    ctx.set_line_width(2.2)
-    ctx.move_to(sx + 190, sy + 18)
-    ctx.curve_to(sx + 248, sy + 52, mx - 40, my + 78, mx, my + 76)
-    ctx.stroke()
+    # Câble 2 : HDMI (Projecteur DROITE -> couloir externe -> Ordinateur port haut)
+    hdmi_y = p2_y + 32
+    draw_ortho_cable(
+        ctx,
+        [(px_box + pw_box, py_box + 12), (x + 266, py_box + 12), (x + 266, hdmi_y), (rx, hdmi_y)],
+        C_SLATE,
+        lw=1.8,
+        radius=7.0,
+    )
+    draw_card(ctx, x + 272, hdmi_y - 9, 60, 17, fill=C_SURFACE, stroke=C_SLATE, radius=4.5, lw=0.8)
+    draw_markup(ctx, x + 273, hdmi_y - 5, 58, "<b>2. HDMI</b>", font="Sans 7.2", color=C_INK, align=Pango.Alignment.CENTER)
 
-    # Étiquettes câbles dessinées au-dessus des fils
-    draw_card(ctx, mx - 96, my + 8, 78, 20, fill=C_BLUE_SOFT, stroke=C_BLUE, radius=5, lw=0.9)
-    draw_markup(ctx, mx - 94, my + 13, 74, "<b>2. Câble USB</b>", font="Sans 7.6", color=C_BLUE_DARK, align=Pango.Alignment.CENTER)
-
-    draw_card(ctx, mx - 98, my + 62, 84, 20, fill=C_GREEN_SOFT, stroke=C_GREEN, radius=5, lw=0.9)
-    draw_markup(ctx, mx - 96, my + 67, 80, "<b>3. Câble HDMI</b>", font="Sans 7.6", color=C_GREEN, align=Pango.Alignment.CENTER)
+    # Câble 3 : USB (Kinect BAS-DROITE -> couloir entre Kinect & Proj. -> couloir interne -> Ordinateur port bas)
+    usb_y = p2_y + 82
+    draw_ortho_cable(
+        ctx,
+        [
+            (kx + kw, ky + 15),
+            (x + 149, ky + 15),
+            (x + 149, y + 110),
+            (x + 250, y + 110),
+            (x + 250, usb_y),
+            (rx, usb_y),
+        ],
+        C_ACCENT,
+        lw=1.8,
+        radius=7.0,
+    )
+    draw_card(ctx, x + 272, usb_y - 9, 60, 17, fill=C_ACCENT_SOFT, stroke=C_ACCENT, radius=4.5, lw=0.8)
+    draw_markup(ctx, x + 273, usb_y - 5, 58, "<b>3. USB</b>", font="Sans 7.2", color=C_ACCENT_DARK, align=Pango.Alignment.CENTER)
 
 
 def page_1(ctx):
-    # Bandeau titre avec logo intégré
-    draw_card(ctx, MARGIN, 30, CONTENT_W, 86, fill=C_NAVY, stroke=None, radius=14)
+    # Bandeau titre éditorial sobre avec logo intégré
+    draw_card(ctx, MARGIN, 28, CONTENT_W, 82, fill=C_INK, stroke=None, radius=12)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     logo_path = os.path.join(root, "assets", "branding", "logo-256.png")
-    text_x = MARGIN + 22
+    text_x = MARGIN + 20
     if os.path.exists(logo_path):
         logo_surf = cairo.ImageSurface.create_from_png(logo_path)
         lw = logo_surf.get_width()
         lh = logo_surf.get_height()
-        target = 62.0
+        target = 58.0
         ctx.save()
-        ctx.translate(MARGIN + 16, 42)
+        ctx.translate(MARGIN + 15, 40)
         ctx.scale(target / lw, target / lh)
         ctx.set_source_surface(logo_surf, 0, 0)
         ctx.paint()
         ctx.restore()
-        text_x = MARGIN + 92
+        text_x = MARGIN + 86
 
-    # Petit accent topographique discret à droite du bandeau
+    # Courbes topographiques monochromes très fines à droite du bandeau
     ctx.save()
-    rounded_rect(ctx, MARGIN + CONTENT_W - 125, 30, 125, 86, 14)
+    rounded_rect(ctx, MARGIN + CONTENT_W - 140, 28, 140, 82, 12)
     ctx.clip()
-    for i, col in enumerate([(0.05, 0.45, 0.72), (0.09, 0.65, 0.85), (0.16, 0.65, 0.36), (0.85, 0.72, 0.42)]):
+    for i in range(4):
         ctx.new_path()
-        ctx.set_source_rgba(*col, 0.22)
-        ctx.arc(MARGIN + CONTENT_W - 15, 118, 88 - i * 16, math.pi, 2 * math.pi)
-        ctx.fill()
+        ctx.set_source_rgba(*C_ACCENT, 0.24 - i * 0.04)
+        ctx.set_line_width(1.2)
+        ctx.arc(MARGIN + CONTENT_W - 12, 114, 34 + i * 18, math.pi, 2 * math.pi)
+        ctx.stroke()
     ctx.restore()
+
+    # Badge version discret
+    draw_card(ctx, MARGIN + CONTENT_W - 56, 38, 42, 17, fill=(0.11, 0.22, 0.34), stroke=C_ACCENT, radius=8.5, lw=0.7)
+    draw_markup(ctx, MARGIN + CONTENT_W - 56, 41.5, 42, "<b>v2.2</b>", font="Sans 7.6", color=(0.49, 0.83, 0.99), align=Pango.Alignment.CENTER)
 
     draw_markup(
         ctx,
         text_x,
-        44,
-        CONTENT_W - (text_x - MARGIN) - 60,
-        "<b>Magic Sand v2 — Guide Enseignant</b>",
-        font="Sans 19",
+        42,
+        CONTENT_W - (text_x - MARGIN) - 66,
+        "<b>Magic Sand — Guide Enseignant</b>",
+        font="Sans 18",
         color=C_WHITE,
     )
     draw_markup(
         ctx,
         text_x,
-        72,
-        CONTENT_W - (text_x - MARGIN) - 60,
-        "Mode d'emploi simple pour installer, brancher et animer le bac à sable topographique en classe",
-        font="Sans 9.6",
-        color=(0.78, 0.88, 0.96),
+        69,
+        CONTENT_W - (text_x - MARGIN) - 20,
+        "Installer, calibrer et animer le bac à sable topographique en réalité augmentée en classe",
+        font="Sans 9.2",
+        color=(0.76, 0.84, 0.92),
     )
 
-    y = 132
-    y = draw_section_title(ctx, MARGIN, y, "1", "Le matériel et les branchements")
+    y = 124
+    y = draw_section_title(ctx, MARGIN, y, "01", "Le matériel et les branchements")
 
-    # Schéma vectoriel complet
-    draw_wiring_diagram(ctx, MARGIN, y, CONTENT_W, 224)
-    y += 238
+    # Schéma vectoriel redessiné sans aucun croisement
+    draw_wiring_diagram(ctx, MARGIN, y, CONTENT_W, 232)
+    y += 244
 
-    # 3 règles d'or du branchement
+    # 3 règles d'or (style uniforme : surface claire + fine barre gauche)
     col_w = (CONTENT_W - 16) / 3.0
     tips = [
         (
             "Prise 12 V indispensable",
             "La Kinect Xbox 360 ne fonctionne pas sur USB seul. Vérifiez que son <b>voyant vert</b> s'allume.",
-            C_RED_SOFT,
-            C_RED,
+            C_WARN,
         ),
         (
             "Lumière de la classe",
-            "Les néons et LED ne gênent pas. Évitez juste le <b>soleil direct</b> sur le sable (il éblouit l'infrarouge).",
-            C_AMBER_SOFT,
-            C_AMBER,
+            "Néons et LED ne gênent pas. Évitez juste le <b>soleil direct</b> sur le sable (éblouit l'infrarouge).",
+            C_ACCENT,
         ),
         (
-            "Adaptateur Mac USB-C",
-            "Branchez la Kinect via un <b>adaptateur USB-C → USB-A simple</b> plutôt qu'un gros hub multiprise.",
-            C_BLUE_SOFT,
-            C_BLUE_DARK,
+            "Adaptateur USB direct",
+            "Utilisez un <b>adaptateur USB-C → USB-A direct</b> plutôt qu'un gros hub multiprise.",
+            C_SLATE,
         ),
     ]
-    for idx, (title, body, bg, accent) in enumerate(tips):
+    for idx, (title, body, bar_col) in enumerate(tips):
         cx = MARGIN + idx * (col_w + 8)
-        draw_card(ctx, cx, y, col_w, 82, fill=bg, stroke=accent, radius=9, lw=1.0)
-        draw_markup(ctx, cx + 10, y + 8, col_w - 20, f"<b>{title}</b>", font="Sans 9", color=accent)
-        draw_markup(ctx, cx + 10, y + 25, col_w - 20, body, font="Sans 8.2", color=C_TEXT)
-    y += 96
+        draw_card(ctx, cx, y, col_w, 78, fill=C_SURFACE, stroke=C_BORDER, radius=8, lw=0.85, left_bar=bar_col)
+        draw_markup(ctx, cx + 11, y + 8, col_w - 18, f"<b>{title}</b>", font="Sans 8.6", color=C_INK)
+        draw_markup(ctx, cx + 11, y + 24, col_w - 18, body, font="Sans 7.9", color=C_TEXT, spacing=2.2)
+    y += 92
 
-    # Section 2 : Installer sur Mac (1 seule fois)
-    y = draw_section_title(ctx, MARGIN, y, "2", "Installation sur Mac & réglage du vidéoprojecteur")
+    # Section 2 : Installation & réglage projecteur
+    y = draw_section_title(ctx, MARGIN, y, "02", "Installation rapide & réglage du vidéoprojecteur")
 
-    # Carte Installation Mac (hauteur calculée automatiquement)
     install_text = (
-        "<b>A. Installer l'application en 1 commande (recommandé, sans passage par les Réglages) :</b>\n"
-        "  <b>1.</b> Ouvrez l'application <b>Terminal</b> sur le Mac et collez cette ligne puis appuyez sur Entrée :\n"
+        "<b>A. Installer Magic Sand en 1 commande (macOS &amp; Linux, sans passage par les Réglages) :</b>\n"
+        "  <b>1.</b> Ouvrez le <b>Terminal</b>, collez cette commande puis appuyez sur Entrée :\n"
         "      <tt>curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.sh | bash</tt>\n"
-        "  <b>2.</b> <b>Magic Sand</b> est aussitôt prêt dans vos <b>Applications</b> (désinstallation : glisser à la Corbeille).\n\n"
-        "<b>B. Régler le vidéoprojecteur en « Écran étendu » (très important) :</b>\n"
-        "  Sur le Mac, ouvrez <b>Réglages Système → Moniteurs</b>, sélectionnez le vidéoprojecteur et choisissez "
-        "<b>« Utiliser comme : Écran étendu »</b> (et <i>non</i> « Recopie vidéo »). Ainsi, vos boutons restent sur l'écran du Mac "
-        "pendant que seule la carte colorée est projetée sur le sable !"
+        "  <b>2.</b> L'application apparaît aussitôt dans vos <b>Applications</b> (Windows : téléchargez l'exécutable dans GitHub Releases).\n\n"
+        "<b>B. Régler le vidéoprojecteur en « Écran étendu » (indispensable) :</b>\n"
+        "  Dans <b>Réglages Système → Moniteurs</b> (ou Affichage), sélectionnez le vidéoprojecteur et choisissez "
+        "<b>« Écran étendu »</b> (et <i>non</i> « Recopie vidéo »). Vos réglages restent ainsi sur votre écran "
+        "pendant que seule la carte topographique est projetée sur le bac à sable."
     )
-    ih = measure_markup(ctx, CONTENT_W - 28, install_text, font="Sans 8.6", spacing=2.6)
-    draw_card(ctx, MARGIN, y, CONTENT_W, ih + 22, fill=C_CARD, stroke=C_BORDER, radius=10)
-    draw_markup(ctx, MARGIN + 14, y + 11, CONTENT_W - 28, install_text, font="Sans 8.6", color=C_TEXT, spacing=2.6)
+    ih = measure_markup(ctx, CONTENT_W - 28, install_text, font="Sans 8.4", spacing=2.5)
+    draw_card(ctx, MARGIN, y, CONTENT_W, ih + 22, fill=C_SURFACE, stroke=C_BORDER, radius=8, left_bar=C_ACCENT)
+    draw_markup(ctx, MARGIN + 15, y + 11, CONTENT_W - 28, install_text, font="Sans 8.4", color=C_TEXT, spacing=2.5)
 
     draw_footer(ctx, 1)
 
 
 def page_2(ctx):
-    y = 36
-    y = draw_section_title(ctx, MARGIN, y, "3", "Démarrer Magic Sand (2 clics chaque matin)")
+    y = 34
+    y = draw_section_title(ctx, MARGIN, y, "03", "Démarrer Magic Sand (2 clics chaque matin)")
 
     intro = (
-        "Double-cliquez sur <b>Magic Sand</b> dans vos Applications : la fenêtre native du "
-        "<b>Tableau de bord Enseignant</b> s'ouvre directement (sans passer par le navigateur). "
-        "En haut, <b>3 voyants simples</b> vous indiquent immédiatement si tout est prêt :"
+        "Lancez <b>Magic Sand</b> : la fenêtre native du <b>Tableau de bord Enseignant</b> s'ouvre directement. "
+        "En haut, <b>3 voyants d'état</b> confirment immédiatement que la station est prête :"
     )
-    y += draw_markup(ctx, MARGIN, y, CONTENT_W, intro, font="Sans 9.5", color=C_TEXT) + 12
+    y += draw_markup(ctx, MARGIN, y, CONTENT_W, intro, font="Sans 9.1", color=C_TEXT) + 12
 
-    # 3 voyants visuels réalistes
     pill_w = (CONTENT_W - 16) / 3.0
     pills = [
         (
             "Kinect 1414 • 30 FPS",
             "<b>Vert</b> : la caméra fonctionne.\n<b>Rouge / Orange</b> : vérifiez la prise secteur 12 V et le câble USB.",
-            C_GREEN,
         ),
         (
             "Projecteur connecté",
-            "Cliquez sur <b>« Ouvrir le Projecteur »</b> (⌘P) : la 2e fenêtre s'ouvre <b>automatiquement en plein écran</b> sur le vidéoprojecteur !",
-            C_GREEN,
+            "Cliquez sur <b>« Ouvrir le Projecteur »</b> : la 2ᵉ fenêtre s'ouvre automatiquement en plein écran sur le vidéoprojecteur.",
         ),
         (
             "Bac calibré",
-            "<b>Vert</b> : les réglages précédents ont été rechargés automatiquement. Vous pouvez commencer !",
-            C_GREEN,
+            "<b>Vert</b> : la calibration précédente a été rechargée automatiquement. Vous pouvez démarrer la séance.",
         ),
     ]
-    for i, (label, desc, dot_col) in enumerate(pills):
+    for i, (label, desc) in enumerate(pills):
         px = MARGIN + i * (pill_w + 8)
-        draw_card(ctx, px, y, pill_w, 108, fill=C_CARD, stroke=C_BORDER, radius=10)
-        # Pastille façon interface sombre
-        draw_card(ctx, px + 10, y + 10, pill_w - 20, 26, fill=C_NAVY, stroke=None, radius=13)
-        ctx.set_source_rgb(*dot_col)
-        ctx.arc(px + 24, y + 23, 5.0, 0, 2 * math.pi)
+        draw_card(ctx, px, y, pill_w, 102, fill=C_SURFACE, stroke=C_BORDER, radius=8)
+        draw_card(ctx, px + 9, y + 9, pill_w - 18, 24, fill=C_INK, stroke=None, radius=12)
+        ctx.new_path()
+        ctx.set_source_rgb(*C_OK)
+        ctx.arc(px + 22, y + 21, 4.4, 0, 2 * math.pi)
         ctx.fill()
-        draw_markup(ctx, px + 34, y + 17, pill_w - 48, f"<b>{label}</b>", font="Sans 8.2", color=C_WHITE)
-        draw_markup(ctx, px + 10, y + 44, pill_w - 20, desc, font="Sans 8.3", color=C_TEXT, spacing=2.5)
-    y += 124
+        draw_markup(ctx, px + 32, y + 15.5, pill_w - 44, f"<b>{label}</b>", font="Sans 7.9", color=C_WHITE)
+        draw_markup(ctx, px + 10, y + 41, pill_w - 20, desc, font="Sans 8.1", color=C_TEXT, spacing=2.3)
+    y += 118
 
     # Section 4 : Assistant de calibration en 4 étapes
-    y = draw_section_title(ctx, MARGIN, y, "4", "Calibrer le bac à sable (Assistant guidé en 4 étapes)")
+    y = draw_section_title(ctx, MARGIN, y, "04", "Calibrer le bac à sable (Assistant guidé en 4 étapes)")
     sub = (
-        "À faire uniquement lors de la <b>première installation</b> (ou si le projecteur / la Kinect a été déplacé). "
-        "Cliquez sur le bouton <b>« Assistant de calibration »</b> en haut de l'écran et laissez-vous guider :"
+        "À effectuer lors de la <b>première installation</b> (ou si la Kinect / le projecteur a bougé). "
+        "Cliquez sur <b>« Assistant de calibration »</b> en haut du tableau de bord et suivez les 4 étapes :"
     )
-    y += draw_markup(ctx, MARGIN, y, CONTENT_W, sub, font="Sans 9.5", color=C_TEXT) + 12
+    y += draw_markup(ctx, MARGIN, y, CONTENT_W, sub, font="Sans 9.1", color=C_TEXT) + 12
 
     steps = [
         (
             "Étape 1",
             "Vérifier le projecteur (écran blanc)",
-            "Le logiciel projette automatiquement une lumière blanche unie et affiche la caméra couleur sur votre Mac. "
-            "Vérifiez que la fenêtre Projecteur est bien en <b>plein écran (touche F)</b> sur le vidéoprojecteur et que la lumière couvre tout le sable.",
-            C_BLUE,
-            C_BLUE_SOFT,
+            "Le logiciel projette une lumière blanche unie et affiche la caméra couleur. "
+            "Vérifiez que la fenêtre Projecteur est bien en <b>plein écran (touche F)</b> sur le vidéoprojecteur et couvre tout le sable.",
         ),
         (
             "Étape 2",
-            "Délimiter l'intérieur du bac à sable",
-            "Avec la souris sur l'écran du Mac, <b>cliquez et glissez un rectangle</b> autour du sable uniquement "
-            "(sans inclure les rebords en bois autour du bac). Cliquez ensuite sur <b>Suivant</b>.",
-            C_BLUE_DARK,
-            C_BLUE_SOFT,
+            "Délimiter l'intérieur du bac à sable (ROI)",
+            "Sur votre écran, <b>cliquez-glissez un rectangle</b> autour du sable uniquement "
+            "(sans inclure les rebords en bois). Cliquez ensuite sur <b>Suivant</b>.",
         ),
         (
             "Étape 3",
             "Mesurer le sol plat (plan de base)",
-            "Aplatissez grossièrement le sable avec une règle ou à la main, <b>retirez vos mains</b> au-dessus du bac, "
-            "puis cliquez sur <b>« Mesurer le sol plat »</b>. Magic Sand compense l'inclinaison de la Kinect et règle automatiquement le plafond anti-mains.",
-            C_GREEN,
-            C_GREEN_SOFT,
+            "Lissez grossièrement le sable, <b>retirez vos mains</b> au-dessus du bac, puis cliquez sur <b>« Mesurer le sol plat »</b>. "
+            "Magic Sand compense l'inclinaison de la Kinect et calibre automatiquement le plafond anti-mains.",
         ),
         (
             "Étape 4",
-            "Aligner les couleurs exactement sur le sable",
-            "Deux choix très simples sur le même écran :\n"
-            "  • <b>Calibration auto (4 cibles — 3 secondes)</b> : le projecteur affiche 4 ronds blancs successifs que la caméra repère toute seule !\n"
-            "  • <b>Ou réglage manuel (Mire 4 coins)</b> : si la salle est très lumineuse, glissez simplement les <b>4 poignées jaunes</b> sur les 4 coins du bac (et utilisez <b>Miroir H / V</b> si l'image est inversée).\n"
-            "Cliquez sur <b>« Terminer et projeter »</b> : c'est prêt !",
-            C_AMBER,
-            C_AMBER_SOFT,
+            "Aligner exactement les couleurs sur le sable",
+            "Deux méthodes simples au choix :\n"
+            "  • <b>Calibration automatique (4 cibles — 3 s)</b> : le projecteur affiche 4 ronds blancs repérés tout seuls par la caméra.\n"
+            "  • <b>Ou Mire 4 coins (manuel)</b> : en salle très lumineuse, glissez les <b>4 poignées jaunes</b> sur les 4 coins du bac (utilisez <b>Miroir H / V</b> si l'image est inversée).\n"
+            "Cliquez enfin sur <b>« Terminer et projeter »</b>.",
         ),
     ]
 
-    for num, title, body, accent, bg in steps:
-        h_body = measure_markup(ctx, CONTENT_W - 96, body, font="Sans 8.6", spacing=2.6)
-        card_h = max(66, h_body + 34)
-        draw_card(ctx, MARGIN, y, CONTENT_W, card_h, fill=bg, stroke=accent, radius=10, lw=1.1)
-        # Badge gauche
-        draw_card(ctx, MARGIN + 10, y + 10, 62, 24, fill=accent, stroke=None, radius=6)
-        draw_markup(ctx, MARGIN + 10, y + 16, 62, f"<b>{num}</b>", font="Sans 8.5", color=C_WHITE, align=Pango.Alignment.CENTER)
-        draw_markup(ctx, MARGIN + 82, y + 11, CONTENT_W - 94, f"<b>{title}</b>", font="Sans 10", color=C_NAVY)
-        draw_markup(ctx, MARGIN + 82, y + 29, CONTENT_W - 94, body, font="Sans 8.6", color=C_TEXT, spacing=2.6)
+    for idx, (num, title, body) in enumerate(steps):
+        h_body = measure_markup(ctx, CONTENT_W - 92, body, font="Sans 8.4", spacing=2.5)
+        card_h = max(64, h_body + 32)
+        bg = C_ACCENT_SOFT if idx == 3 else C_SURFACE
+        draw_card(ctx, MARGIN, y, CONTENT_W, card_h, fill=bg, stroke=C_BORDER, radius=8, lw=0.85, left_bar=C_ACCENT)
+        draw_card(ctx, MARGIN + 12, y + 10, 56, 22, fill=C_INK, stroke=None, radius=5.5)
+        draw_markup(ctx, MARGIN + 12, y + 15, 56, f"<b>{num}</b>", font="Sans 8.1", color=C_WHITE, align=Pango.Alignment.CENTER)
+        draw_markup(ctx, MARGIN + 78, y + 10, CONTENT_W - 90, f"<b>{title}</b>", font="Sans 9.6", color=C_INK)
+        draw_markup(ctx, MARGIN + 78, y + 27, CONTENT_W - 90, body, font="Sans 8.4", color=C_TEXT, spacing=2.5)
         y += card_h + 10
 
     # Encadré Sauvegarde automatique
-    draw_card(ctx, MARGIN, y + 4, CONTENT_W, 56, fill=C_NAVY, stroke=None, radius=10)
+    draw_card(ctx, MARGIN, y + 4, CONTENT_W, 56, fill=C_INK, stroke=None, radius=9)
     draw_markup(
         ctx,
         MARGIN + 16,
         y + 14,
         CONTENT_W - 32,
-        "<b>Sauvegarde automatique :</b> votre calibration et vos préférences sont enregistrées automatiquement. "
-        "Le lendemain matin, il suffit d'allumer le projecteur, de lancer Magic Sand et de cliquer sur « Ouvrir le Projecteur » : aucune recalibration nécessaire !",
-        font="Sans 8.8",
+        "<b>Sauvegarde atomique automatique :</b> votre calibration, votre inclinaison moteur Kinect et vos préférences "
+        "sont enregistrées à chaque réglage. Le lendemain matin, aucune recalibration n'est nécessaire.",
+        font="Sans 8.6",
         color=C_WHITE,
         spacing=2.6,
     )
@@ -532,47 +648,40 @@ def page_2(ctx):
 
 
 def page_3(ctx):
-    y = 36
-    y = draw_section_title(ctx, MARGIN, y, "5", "Animer une séance en classe : les commandes essentielles")
+    y = 34
+    y = draw_section_title(ctx, MARGIN, y, "05", "Animer une séance en classe : les commandes essentielles")
 
-    # 4 commandes quotidiennes (grille 2x2)
+    # 4 commandes quotidiennes (grille 2x2 uniforme)
     cw = (CONTENT_W - 12) / 2.0
     controls = [
         (
             "Pause / Écran noir (touche Espace)",
-            "Coupe instantanément la lumière sur le bac quand vous donnez une consigne aux élèves. Appuyez de nouveau sur <b>Espace</b> ou <b>Lancer</b> pour reprendre.",
-            C_NAVY,
+            "Coupe instantanément la projection pendant une consigne orale. Appuyez de nouveau sur <b>Espace</b> ou <b>Lancer</b> pour reprendre.",
         ),
         (
             "Curseur « Niveau de l'eau »",
-            "Si les élèves ont fait de gros tas ou creusé profond, faites simplement glisser ce curseur pour monter ou baisser la mer <b>sans recalibrer</b>.",
-            C_BLUE_DARK,
+            "Si les élèves ont creusé profond ou monté de grands sommets, faites glisser ce curseur pour ajuster la mer <b>sans recalibrer</b>.",
         ),
         (
             "Courbes de niveau & Coupe 2D (A → B)",
-            "Activez les courbes (5 à 80 mm) et le bouton <b>📈 Coupe 2D</b> pour afficher en direct le profil d'altitude (échelle mm ou m) et projeter la ligne <b>A → B</b> sur le sable.",
-            C_GREEN,
+            "Activez les courbes (5 à 80 mm) et le bouton <b>Coupe 2D</b> pour afficher le profil d'altitude en direct (mm ou m) et projeter la ligne <b>A → B</b> sur le sable.",
         ),
         (
-            "4 onglets compacts & Quitter",
-            "Basculez en 1 clic entre <b>Paysage</b>, <b>Jeux</b>, <b>ArUco</b> et <b>Avancé</b> (moteur Kinect). Cliquez sur <b>Quitter</b> (⌘Q) pour sauvegarder et fermer proprement.",
-            C_RED,
+            "4 onglets compacts & Moteur Kinect",
+            "Basculez entre <b>Paysage</b>, <b>Jeux</b>, <b>ArUco</b> et <b>Avancé</b> (inclinaison moteur Kinect -27° à +27°). <b>Quitter</b> (⌘Q) ferme proprement.",
         ),
     ]
-    for idx, (title, body, col) in enumerate(controls):
+    for idx, (title, body) in enumerate(controls):
         rx = MARGIN + (idx % 2) * (cw + 12)
-        ry = y + (idx // 2) * 76
-        draw_card(ctx, rx, ry, cw, 68, fill=C_CARD, stroke=C_BORDER, radius=9)
-        ctx.set_source_rgb(*col)
-        rounded_rect(ctx, rx, ry, 5, 68, 3)
-        ctx.fill()
-        draw_markup(ctx, rx + 14, ry + 8, cw - 22, f"<b>{title}</b>", font="Sans 9", color=col)
-        draw_markup(ctx, rx + 14, ry + 24, cw - 22, body, font="Sans 8.1", color=C_TEXT, spacing=2.2)
-    y += 160
+        ry = y + (idx // 2) * 74
+        draw_card(ctx, rx, ry, cw, 66, fill=C_SURFACE, stroke=C_BORDER, radius=8, left_bar=C_ACCENT)
+        draw_markup(ctx, rx + 13, ry + 8, cw - 20, f"<b>{title}</b>", font="Sans 8.8", color=C_INK)
+        draw_markup(ctx, rx + 13, ry + 23, cw - 20, body, font="Sans 7.9", color=C_TEXT, spacing=2.1)
+    y += 156
 
-    # Bandeau des 5 thèmes visuels avec vrais dégradés vectoriels
-    draw_card(ctx, MARGIN, y, CONTENT_W, 74, fill=C_CARD, stroke=C_BORDER, radius=10)
-    draw_markup(ctx, MARGIN + 12, y + 8, CONTENT_W - 24, "<b>5 thèmes visuels changeables en 1 clic :</b>", font="Sans 9.2", color=C_NAVY)
+    # Bandeau des 5 thèmes visuels
+    draw_card(ctx, MARGIN, y, CONTENT_W, 70, fill=C_SURFACE, stroke=C_BORDER, radius=8)
+    draw_markup(ctx, MARGIN + 12, y + 8, CONTENT_W - 24, "<b>5 thèmes visuels changeables en 1 clic (onglet Paysage) :</b>", font="Sans 8.9", color=C_INK)
     themes = [
         ("Topographie", [(0.04, 0.18, 0.45), (0.16, 0.65, 0.85), (0.12, 0.55, 0.25), (0.65, 0.35, 0.12), (0.95, 0.96, 0.98)]),
         ("Sable naturel", [(0.05, 0.35, 0.65), (0.35, 0.72, 0.88), (0.88, 0.80, 0.55), (0.76, 0.64, 0.42), (0.95, 0.92, 0.84)]),
@@ -583,69 +692,69 @@ def page_3(ctx):
     tw = (CONTENT_W - 24 - 4 * 8) / 5.0
     for i, (tname, cols) in enumerate(themes):
         tx = MARGIN + 12 + i * (tw + 8)
-        ty = y + 29
-        draw_markup(ctx, tx, ty, tw, f"<b>{tname}</b>", font="Sans 7.9", color=C_TEXT, align=Pango.Alignment.CENTER)
+        ty = y + 27
+        draw_markup(ctx, tx, ty, tw, f"<b>{tname}</b>", font="Sans 7.8", color=C_TEXT, align=Pango.Alignment.CENTER)
         pat = cairo.LinearGradient(tx, 0, tx + tw, 0)
         for ci, c in enumerate(cols):
             pat.add_color_stop_rgb(ci / (len(cols) - 1), *c)
-        rounded_rect(ctx, tx, ty + 16, tw, 14, 7)
+        rounded_rect(ctx, tx, ty + 15, tw, 13, 6.5)
         ctx.set_source(pat)
         ctx.fill_preserve()
         ctx.set_source_rgb(*C_BORDER)
-        ctx.set_line_width(0.8)
+        ctx.set_line_width(0.75)
         ctx.stroke()
-    y += 88
+    y += 84
 
-    # Section 6 : Les 3 jeux éducatifs + Addon Pluie + Pions ArUco
-    y = draw_section_title(ctx, MARGIN, y, "6", "Les 3 jeux éducatifs, Pluie/Rivières & Pions ArUco")
+    # Section 6 : Jeux éducatifs, Pluie/Rivières, Monde Vivant & Pions ArUco
+    y = draw_section_title(ctx, MARGIN, y, "06", "Jeux éducatifs, Monde Vivant, Pluie & Pions ArUco")
 
     games = [
         (
             "Jeu 1 — Les Animaux et leurs Mamans  (touche M)",
             "Une <b>Maman Poisson</b> (eau) et une <b>Maman Lapin</b> (terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour réunir les petits (ils deviennent <b>arc-en-ciel</b>). <i>Idéal maternelle / cycle 2 :</i> coopération et vocabulaire du relief.",
-            C_BLUE,
-            C_BLUE_SOFT,
+            C_SURFACE,
+            C_ACCENT,
         ),
         (
             "Jeu 2 — Les Animaux du bac : 2 Joueurs  (touches 1 à 4)",
-            "Bac partagé en 2 camps (2 ou 5 min, 4 niveaux). Marquez des points avec les <b>poissons</b> et <b>lapins</b> de votre côté tout en surveillant les <b>2 requins</b> (blanc = rassasié, noir = affamé, rouge = chasse !). <i>Idée classe :</i> proies/prédateurs et habitats.",
-            C_AMBER,
-            C_AMBER_SOFT,
+            "Bac partagé en 2 camps (2 ou 5 min, 4 niveaux). Marquez des points avec les <b>poissons</b> et <b>lapins</b> de votre côté tout en surveillant les <b>2 requins</b> (blanc = rassasié, noir = affamé, rouge = chasse). <i>Idée classe :</i> proies/prédateurs et habitats.",
+            C_SURFACE,
+            C_ACCENT,
         ),
         (
-            "Jeu 3 — Façonne une Île  (9 îles, rotation auto ±45° / 360° & ↻ 90°)",
+            "Jeu 3 — Façonne une Île  (9 îles, rotation auto ±45° / 360° & 90°)",
             "Sculptez l'une des 9 îles selon son <b>contour lumineux</b> (<b>vert</b> = parfait, <b>rouge</b> = creuser, <b>jaune</b> = ajouter). Score en % et taille/rotation adaptatives. <i>Idée classe :</i> géographie et repérage spatial cycle 3 / collège.",
-            C_GREEN,
-            C_GREEN_SOFT,
+            C_SURFACE,
+            C_ACCENT,
         ),
         (
-            "Addon — Pluie & Rivières + Monde Vivant (alertes ⚠️ INONDÉ)",
-            "<b>Nuages mobiles</b> (évaporation sur mer → pluie sur reliefs), <b>Nuage sous la main</b> (15–30 cm), <b>Sources de montagne</b>, <b>Averse</b> et <b>Crue progressive</b>. En <b>Monde Vivant</b>, les villages touchés restent en place et affichent <b>⚠️ INONDÉ</b> pour tester digues et canaux !",
-            C_BLUE_DARK,
-            C_CARD,
+            "Monde Vivant + Addon Pluie & Rivières",
+            "Écosystème vivant complet : <b>Hameaux, Bourgs et Grandes Villes</b> évolutifs, routes optimisées avec <b>embranchements en T</b> et <b>cols de montagne en lacets</b>, <b>petit train de vallée</b>, <b>ferries</b>, troupeaux, nuages mobiles et nuage sous la main. En crue, les villages affichent <b>INONDÉ</b> et des <b>secours</b> partent les rejoindre (ou s'arrêtent si la route est coupée).",
+            C_ACCENT_SOFT,
+            C_ACCENT_DARK,
         ),
         (
             "Pions tangibles ArUco  (planche A4 : Pions_ArUco_Magic_Sand.pdf)",
-            "Posez des cubes (~5 cm) dans le bac : <b>0–5</b> Village (routes & trafic auto), <b>6–7</b> Port/Phare (faisceau orientable + voiliers), <b>8–9</b> Source d'eau, <b>10</b> Nuage pluvieux, <b>11</b> Girouette (oriente le vent). <i>Test virtuel intégré via « Poser au clic » !</i>",
-            C_NAVY,
-            C_BLUE_SOFT,
+            "Posez des cubes (~5 cm) dans le bac : <b>0–5</b> Village, <b>6–7</b> Port/Phare (orientable), <b>8–9</b> Source d'eau, <b>10</b> Nuage pluvieux, <b>11</b> Girouette (oriente le vent). <i>Sans cubes :</i> glissez-déposez directement depuis la palette, déplacez à la souris et tournez la poignée 360° !",
+            C_ACCENT_SOFT,
+            C_INK,
         ),
     ]
 
-    for title, body, accent, bg in games:
-        hb = measure_markup(ctx, CONTENT_W - 26, body, font="Sans 7.9", spacing=2.0)
-        ch = hb + 27
-        draw_card(ctx, MARGIN, y, CONTENT_W, ch, fill=bg, stroke=accent, radius=8, lw=1.0)
-        draw_markup(ctx, MARGIN + 13, y + 6, CONTENT_W - 26, f"<b>{title}</b>", font="Sans 8.8", color=accent)
-        draw_markup(ctx, MARGIN + 13, y + 20, CONTENT_W - 26, body, font="Sans 7.9", color=C_TEXT, spacing=2.0)
-        y += ch + 7
+    for title, body, bg, bar_col in games:
+        hb = measure_markup(ctx, CONTENT_W - 26, body, font="Sans 7.8", spacing=1.9)
+        ch = hb + 26
+        draw_card(ctx, MARGIN, y, CONTENT_W, ch, fill=bg, stroke=C_BORDER, radius=7.5, lw=0.85, left_bar=bar_col)
+        draw_markup(ctx, MARGIN + 13, y + 6, CONTENT_W - 24, f"<b>{title}</b>", font="Sans 8.6", color=C_INK)
+        draw_markup(ctx, MARGIN + 13, y + 19.5, CONTENT_W - 24, body, font="Sans 7.8", color=C_TEXT, spacing=1.9)
+        y += ch + 6.5
 
     draw_footer(ctx, 3)
 
 
 def page_4(ctx):
-    y = 36
-    y = draw_section_title(ctx, MARGIN, y, "7", "Dépannage express (en 10 secondes)")
+    y = 34
+    y = draw_section_title(ctx, MARGIN, y, "07", "Dépannage express (en 10 secondes)")
 
     rows = [
         (
@@ -654,12 +763,12 @@ def page_4(ctx):
             "2. Débranchez puis rebranchez le câble USB (de préférence via un adaptateur USB-C → USB-A direct).",
         ),
         (
-            "L'image s'affiche en double sur le Mac\net le projecteur",
-            "Ouvrez <b>Réglages Système → Moniteurs</b> sur le Mac et passez le projecteur en mode <b>« Écran étendu »</b> (pas en Recopie vidéo).",
+            "L'image s'affiche en double\nsur l'écran et le projecteur",
+            "Ouvrez <b>Réglages Système → Moniteurs</b> (ou Affichage) et passez le projecteur en mode <b>« Écran étendu »</b> (pas en Recopie vidéo).",
         ),
         (
             "Les couleurs sont inversées\n(gauche/droite ou haut/bas)",
-            "Ouvrez <b>Réglages avancés</b> (ou l'étape 4 de l'Assistant) et cochez <b>Miroir horizontal</b> et/ou <b>Miroir vertical</b>.",
+            "Ouvrez l'onglet <b>Avancé</b> (ou l'étape 4 de l'Assistant) et cochez <b>Miroir horizontal</b> et/ou <b>Miroir vertical</b>.",
         ),
         (
             "Tout le sable apparaît tout bleu\nou tout blanc",
@@ -671,11 +780,11 @@ def page_4(ctx):
         ),
         (
             "La caméra Kinect vise trop haut\nou pas bien centrée sur le bac",
-            "Ouvrez <b>Réglages avancés → Moteur caméra Kinect</b> pour ajuster l'inclinaison motorisée (<b>-27° à +27°</b>) directement depuis le tableau de bord.",
+            "Ouvrez l'onglet <b>Avancé → Moteur caméra Kinect</b> pour ajuster l'inclinaison motorisée (<b>-27° à +27°</b>) directement depuis le tableau de bord.",
         ),
         (
             "La main d'un élève fait apparaître\nune montagne blanche",
-            "Dans <b>Réglages avancés</b>, ajustez le <b>Plafond de détection</b> (ou refaites l'étape 3 « Sol plat »). Activez <i>Nuage sous la main</i> pour transformer les mains en pluie !",
+            "Dans l'onglet <b>Avancé</b>, ajustez le <b>Plafond de détection</b> (ou refaites l'étape 3 « Sol plat »). Activez <i>Nuage sous la main</i> pour faire pleuvoir !",
         ),
         (
             "macOS bloque l'application\n(installée via .dmg)",
@@ -683,64 +792,64 @@ def page_4(ctx):
         ),
     ]
 
-    # En-tête du tableau
-    col1_w = CONTENT_W * 0.36
-    col2_w = CONTENT_W * 0.64
-    draw_card(ctx, MARGIN, y, CONTENT_W, 24, fill=C_NAVY, stroke=None, radius=6)
-    draw_markup(ctx, MARGIN + 10, y + 6, col1_w - 14, "<b>Situation constatée</b>", font="Sans 8.6", color=C_WHITE)
-    draw_markup(ctx, MARGIN + col1_w + 10, y + 6, col2_w - 14, "<b>Solution immédiate</b>", font="Sans 8.6", color=C_WHITE)
-    y += 26
+    col1_w = CONTENT_W * 0.35
+    col2_w = CONTENT_W * 0.65
+    draw_card(ctx, MARGIN, y, CONTENT_W, 23, fill=C_INK, stroke=None, radius=6)
+    draw_markup(ctx, MARGIN + 10, y + 6, col1_w - 14, "<b>Situation constatée</b>", font="Sans 8.4", color=C_WHITE)
+    draw_markup(ctx, MARGIN + col1_w + 10, y + 6, col2_w - 14, "<b>Solution immédiate</b>", font="Sans 8.4", color=C_WHITE)
+    y += 25
 
     for idx, (prob, sol) in enumerate(rows):
-        h1 = measure_markup(ctx, col1_w - 16, f"<b>{prob}</b>", font="Sans 8.2", spacing=2.2)
-        h2 = measure_markup(ctx, col2_w - 16, sol, font="Sans 8.2", spacing=2.2)
-        rh = max(h1, h2) + 14
-        bg = C_CARD if idx % 2 == 0 else C_WHITE
-        draw_card(ctx, MARGIN, y, CONTENT_W, rh, fill=bg, stroke=C_BORDER, radius=4, lw=0.7)
+        h1 = measure_markup(ctx, col1_w - 16, f"<b>{prob}</b>", font="Sans 8.0", spacing=2.1)
+        h2 = measure_markup(ctx, col2_w - 16, sol, font="Sans 8.0", spacing=2.1)
+        rh = max(h1, h2) + 13
+        bg = C_SURFACE if idx % 2 == 0 else C_WHITE
+        draw_card(ctx, MARGIN, y, CONTENT_W, rh, fill=bg, stroke=C_BORDER, radius=4, lw=0.65)
         ctx.set_source_rgb(*C_BORDER)
-        ctx.set_line_width(0.7)
+        ctx.set_line_width(0.65)
         ctx.move_to(MARGIN + col1_w, y)
         ctx.line_to(MARGIN + col1_w, y + rh)
         ctx.stroke()
 
-        draw_markup(ctx, MARGIN + 8, y + 7, col1_w - 16, f"<b>{prob}</b>", font="Sans 8.2", color=C_NAVY, spacing=2.2)
-        draw_markup(ctx, MARGIN + col1_w + 8, y + 7, col2_w - 16, sol, font="Sans 8.2", color=C_TEXT, spacing=2.2)
+        draw_markup(ctx, MARGIN + 8, y + 6.5, col1_w - 16, f"<b>{prob}</b>", font="Sans 8.0", color=C_INK, spacing=2.1)
+        draw_markup(ctx, MARGIN + col1_w + 8, y + 6.5, col2_w - 16, sol, font="Sans 8.0", color=C_TEXT, spacing=2.1)
         y += rh + 2
 
     y += 14
 
     # Mémo raccourcis clavier
-    y = draw_section_title(ctx, MARGIN, y, "8", "Mémo des raccourcis clavier (à garder près du Mac)")
+    y = draw_section_title(ctx, MARGIN, y, "08", "Mémo des raccourcis clavier")
     shortcuts = [
         ("Espace", "Lancer / Pause (écran noir)"),
         ("F", "Plein écran (fenêtre Projecteur)"),
         ("M", "Jeu : Animaux & Mamans"),
         ("1  2  3  4", "Jeu 2 Joueurs (niveaux 1 à 4)"),
-        ("G", "Afficher la Mire 4 coins"),
-        ("W", "Écran blanc (réglage projecteur)"),
+        ("Suppr", "Retirer le pion ArUco sélectionné"),
+        ("← / →", "Pivoter Port / Girouette (±15°)"),
     ]
     sc_w = (CONTENT_W - 12) / 2.0
     for idx, (key, desc) in enumerate(shortcuts):
         sx = MARGIN + (idx % 2) * (sc_w + 12)
-        sy = y + (idx // 2) * 30
-        draw_card(ctx, sx, sy, sc_w, 25, fill=C_BLUE_SOFT, stroke=C_BORDER, radius=6, lw=0.8)
-        draw_card(ctx, sx + 6, sy + 4, 62, 17, fill=C_NAVY, stroke=None, radius=4)
-        draw_markup(ctx, sx + 6, sy + 7, 62, f"<b>{key}</b>", font="Sans 7.8", color=C_WHITE, align=Pango.Alignment.CENTER)
-        draw_markup(ctx, sx + 76, sy + 6, sc_w - 82, desc, font="Sans 8.3", color=C_TEXT)
-    y += 104
+        sy = y + (idx // 2) * 29
+        draw_card(ctx, sx, sy, sc_w, 24, fill=C_SURFACE, stroke=C_BORDER, radius=6, lw=0.75)
+        draw_card(ctx, sx + 5, sy + 3.5, 62, 17, fill=C_INK, stroke=None, radius=4)
+        draw_markup(ctx, sx + 5, sy + 6.5, 62, f"<b>{key}</b>", font="Sans 7.6", color=C_WHITE, align=Pango.Alignment.CENTER)
+        draw_markup(ctx, sx + 75, sy + 5.5, sc_w - 82, desc, font="Sans 8.1", color=C_TEXT)
+    y += 100
 
     # Crédits & Licence
-    draw_card(ctx, MARGIN, y, CONTENT_W, 128, fill=C_CARD, stroke=C_BORDER, radius=10)
     credits = (
         "<b>Crédits, Remerciements & Licence libre (GNU GPL v2+)</b>\n"
         "<b>Magic Sand v2</b> est une réécriture moderne et multiplateforme directement inspirée des projets open-source :\n"
         "  • <b>Magic-Sand</b> (github.com/thomwolf/Magic-Sand) par <b>Thomas Wolf</b> et <b>Rasmus R. Paulsen</b> (DTU Compute) — "
-        "architecture originale, palettes XML, icônes, jeu <i>Animaux & Mamans</i>, <i>Sandimals 2 joueurs</i> et <i>Shape an Island</i> (9 îles de référence).\n"
+        "architecture originale, palettes XML, icônes, jeu <i>Animaux &amp; Mamans</i>, <i>Sandimals 2 joueurs</i> et <i>Shape an Island</i> (9 îles de référence).\n"
         "  • <b>Augmented Reality Sandbox / SARndbox</b> (arsandbox.ucdavis.edu) par <b>Oliver Kreylos</b> (UC Davis) — filtrage de profondeur et courbes de niveau.\n"
         "  • <b>ofxKinectProjectorToolkit</b> par <b>Gene Kogan</b> (calibration projective) et <b>OpenKinect / libfreenect</b> (pilote libre Kinect Xbox 360).\n"
         "Logiciel libre distribué sous licence <b>GNU General Public License v2.0 ou ultérieure</b>."
     )
-    draw_markup(ctx, MARGIN + 14, y + 10, CONTENT_W - 28, credits, font="Sans 7.9", color=C_MUTED, spacing=2.6)
+    ch = measure_markup(ctx, CONTENT_W - 28, credits, font="Sans 7.7", spacing=2.4)
+    draw_card(ctx, MARGIN, y, CONTENT_W, ch + 20, fill=C_SURFACE, stroke=C_BORDER, radius=8)
+    draw_markup(ctx, MARGIN + 14, y + 10, CONTENT_W - 28, credits, font="Sans 7.7", color=C_MUTED, spacing=2.4)
 
     draw_footer(ctx, 4)
 
