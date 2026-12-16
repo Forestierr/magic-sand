@@ -32,13 +32,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kinect_freenect::{
-    DepthFormat, KinectConfig, KinectStream, StreamStatus, KINECT_HEIGHT, KINECT_PIXELS,
-    KINECT_WIDTH,
+    DepthFormat, KinectConfig, KinectMotorHandle, KinectStream, StreamStatus, KINECT_HEIGHT,
+    KINECT_PIXELS, KINECT_WIDTH,
 };
 use sand_core::games::{WATER_H, WATER_W};
 use sand_core::{
     builtin_colormaps, detect_bright_spot, solve_from_four_spots, ActiveGame, BasePlane, ColorMap,
-    DepthFilter, DetectedSpot, GameEngine, QuadCorners, Roi, TerrainView, VirtualSandbox,
+    DepthFilter, DetectedSpot, GameEngine, IslandRotationMode, QuadCorners, Roi, TerrainView,
+    VirtualSandbox,
 };
 
 use paths::{
@@ -117,6 +118,7 @@ struct SharedApp {
     scores_path: PathBuf,
     kinect_status: String,
     kinect_connected: bool,
+    kinect_motor: bool,
     kinect_fps: f32,
     using_virtual: bool,
     projector_clients: usize,
@@ -130,6 +132,7 @@ struct SharedApp {
     auto_calib: Option<AutoCalibRunner>,
     shutdown: Arc<AtomicBool>,
     ui_sender: Option<Arc<dyn Fn(UiCommand) + Send + Sync>>,
+    kinect_motor_handle: Option<KinectMotorHandle>,
 }
 
 fn load_all_colormaps() -> Vec<ColorMap> {
@@ -228,6 +231,17 @@ fn main() {
     game.load_scores(&scores_path);
     let shutdown = Arc::new(AtomicBool::new(false));
 
+    let kinect_stream = if force_mock {
+        None
+    } else {
+        Some(KinectStream::spawn(KinectConfig {
+            depth_format: DepthFormat::RegisteredMm,
+            enable_motor: true,
+            verbose: false,
+        }))
+    };
+    let kinect_motor_handle = kinect_stream.as_ref().map(|k| k.motor_handle());
+
     let shared = Arc::new(Mutex::new(SharedApp {
         settings,
         colormaps,
@@ -242,6 +256,7 @@ fn main() {
             "Recherche de la Kinect...".to_string()
         },
         kinect_connected: false,
+        kinect_motor: false,
         kinect_fps: 0.0,
         using_virtual: true,
         projector_clients: 0,
@@ -255,19 +270,10 @@ fn main() {
         auto_calib: None,
         shutdown: Arc::clone(&shutdown),
         ui_sender: None,
+        kinect_motor_handle,
     }));
 
     let clients: Arc<Mutex<Vec<ClientSlot>>> = Arc::new(Mutex::new(Vec::new()));
-
-    let kinect_stream = if force_mock {
-        None
-    } else {
-        Some(KinectStream::spawn(KinectConfig {
-            depth_format: DepthFormat::RegisteredMm,
-            enable_motor: true,
-            verbose: false,
-        }))
-    };
 
     // Thread pipeline 30 Hz
     {
@@ -413,28 +419,36 @@ fn run_pipeline_loop(
                 app.state_dirty = true;
             }
 
-            let (k_connected, k_fps, k_status) = match &snap {
+            let (k_connected, k_motor, k_fps, k_status) = match &snap {
                 Some(s) => match &s.status {
-                    StreamStatus::Connected => (true, s.fps, "Kinect 1414 connectée".to_string()),
+                    StreamStatus::Connected => {
+                        (true, s.motor_available, s.fps, "Kinect 1414 connectée".to_string())
+                    }
                     StreamStatus::Searching => (
+                        false,
                         false,
                         0.0,
                         "Kinect non détectée (vérifiez câble USB + prise secteur 12 V)".to_string(),
                     ),
                     StreamStatus::Disabled => (
                         false,
+                        false,
                         0.0,
                         "Compilé sans libfreenect (mode bac virtuel)".to_string(),
                     ),
-                    StreamStatus::Error(msg) => (false, 0.0, msg.clone()),
+                    StreamStatus::Error(msg) => (false, false, 0.0, msg.clone()),
                 },
-                None => (false, 0.0, "Mode bac virtuel (--mock)".to_string()),
+                None => (false, false, 0.0, "Mode bac virtuel (--mock)".to_string()),
             };
 
-            if app.kinect_connected != k_connected || app.kinect_status != k_status {
+            if app.kinect_connected != k_connected
+                || app.kinect_motor != k_motor
+                || app.kinect_status != k_status
+            {
                 app.state_dirty = true;
             }
             app.kinect_connected = k_connected;
+            app.kinect_motor = k_motor;
             app.kinect_fps = k_fps;
             app.kinect_status = k_status;
 
@@ -539,9 +553,10 @@ fn run_pipeline_loop(
                 None
             };
 
-            // Avance la simulation des 3 jeux + addon Pluie/Eau sur la carte d'élévation courante.
+            // Avance la simulation des 3 jeux + Monde Vivant + addon Pluie/Eau sur la carte d'élévation courante.
             let roi = app.settings.roi;
             let elev_slice = app.last_elev_mm.clone();
+            let enable_living_world = app.settings.colormap_id == "living_world";
             let terrain = TerrainView {
                 width: KINECT_WIDTH as usize,
                 height: KINECT_HEIGHT as usize,
@@ -551,23 +566,25 @@ fn run_pipeline_loop(
                 roi_h: roi.height as usize,
                 elev_mm: &elev_slice,
             };
-            app.game.step(dt, &terrain);
+            app.game.step(dt, &terrain, enable_living_world, !use_virtual);
 
-            // Paquet eau binaire (120x90 u8 = 10,8 Ko) uniquement si l'addon Eau est actif.
+            // Paquet eau binaire RG8 (120x90 x 2 octets [profondeur, vitesse/écume] = 21,6 Ko) si l'addon Eau est actif.
             let water_pkt = if app.game.water.enabled {
-                let mut wbuf = Vec::with_capacity(5 + WATER_W * WATER_H);
+                let mut wbuf = Vec::with_capacity(5 + WATER_W * WATER_H * 2);
                 wbuf.push(PACKET_WATER_U8);
                 wbuf.extend_from_slice(&(WATER_W as u16).to_le_bytes());
                 wbuf.extend_from_slice(&(WATER_H as u16).to_le_bytes());
-                wbuf.extend_from_slice(&app.game.water.encode_u8());
+                wbuf.extend_from_slice(&app.game.water.encode_rg8());
                 Some(Arc::new(wbuf))
             } else {
                 None
             };
 
-            // Trame JSON jeu (envoyée à chaque tick si un jeu tourne, ou quand l'état change).
-            let has_active_game = !matches!(app.game.active, ActiveGame::None);
-            let game_msg = if has_active_game || app.game_dirty || tick % 15 == 0 {
+            // Trame JSON jeu / Monde Vivant / nuages (30 Hz quand actif, sinon rafraîchissement léger).
+            let has_active_overlay = !matches!(app.game.active, ActiveGame::None)
+                || app.game.living_world_active
+                || app.game.water.enabled;
+            let game_msg = if has_active_overlay || app.game_dirty || tick % 15 == 0 {
                 app.game_dirty = false;
                 Some(app.game.frame_json())
             } else {
@@ -603,6 +620,7 @@ fn run_pipeline_loop(
                         &app.colormaps,
                         &app.kinect_status,
                         app.kinect_connected,
+                        app.kinect_motor,
                         app.kinect_fps,
                         app.using_virtual,
                         app.projector_clients,
@@ -902,6 +920,7 @@ fn handle_websocket(
             &app.colormaps,
             &app.kinect_status,
             app.kinect_connected,
+            app.kinect_motor,
             app.kinect_fps,
             app.using_virtual,
             app.projector_clients + usize::from(is_projector),
@@ -1003,6 +1022,7 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
         "update_settings" => {
             let prev_filter = app.settings.filter;
             let prev_roi = app.settings.roi;
+            let prev_cmap = app.settings.colormap_id.clone();
             app.settings.apply_kv_json(txt);
             let new_filter = app.settings.filter;
             let new_roi = app.settings.roi;
@@ -1011,6 +1031,9 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             }
             if new_roi != prev_roi {
                 app.filter.set_roi(new_roi);
+            }
+            if app.settings.colormap_id != prev_cmap {
+                app.game_dirty = true;
             }
             app.save_dirty_since = Some(Instant::now());
             app.state_dirty = true;
@@ -1215,7 +1238,12 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
         "game_start_island" => {
             let id_opt = json_str(txt, "island_id").filter(|s| !s.is_empty() && s != "random");
             let free = json_bool(txt, "free_practice").unwrap_or(false);
+            let rot_mode = json_str(txt, "rotation_mode")
+                .and_then(|s| IslandRotationMode::from_str(&s));
             app.game.start_island(id_opt.as_deref(), free);
+            if let (Some(mode), ActiveGame::Island(ref mut ig)) = (rot_mode, &mut app.game.active) {
+                ig.set_rotation_mode(mode);
+            }
             app.settings.projector_mode = ProjectorMode::Topo;
             app.game_dirty = true;
             let mode_txt = if free { "mode libre" } else { "mode chronométré" };
@@ -1226,6 +1254,22 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             if let Some(id) = json_str(txt, "island_id") {
                 if let ActiveGame::Island(ref mut ig) = app.game.active {
                     ig.select_island(&id);
+                    app.game_dirty = true;
+                }
+            }
+        }
+        "game_island_rotate_90" => {
+            if let ActiveGame::Island(ref mut ig) = app.game.active {
+                ig.rotate_90();
+                app.game_dirty = true;
+            }
+        }
+        "game_island_rotation_mode" => {
+            if let Some(mode) =
+                json_str(txt, "mode").and_then(|s| IslandRotationMode::from_str(&s))
+            {
+                if let ActiveGame::Island(ref mut ig) = app.game.active {
+                    ig.set_rotation_mode(mode);
                     app.game_dirty = true;
                 }
             }
@@ -1243,16 +1287,25 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
                 app.game.water.enabled = en;
                 if !en {
                     app.game.water.rain_continuous = false;
+                    app.game.water.mountain_springs = false;
                 }
             }
             if let Some(r) = json_bool(txt, "rain") {
                 app.game.water.rain_continuous = r;
                 if r {
                     app.game.water.enabled = true;
+                } else {
+                    app.game.water.weather_clouds.clear();
                 }
             }
             if let Some(hr) = json_bool(txt, "hand_rain") {
                 app.game.water.hand_rain = hr;
+            }
+            if let Some(sp) = json_bool(txt, "springs") {
+                app.game.water.mountain_springs = sp;
+                if sp {
+                    app.game.water.enabled = true;
+                }
             }
             app.game_dirty = true;
         }
@@ -1260,6 +1313,12 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             app.game.water.trigger_rainstorm();
             app.game_dirty = true;
             app.pending_notice = Some("Averse déclenchée sur le bac !".to_string());
+            app.state_dirty = true;
+        }
+        "water_flood" => {
+            app.game.water.trigger_flood();
+            app.game_dirty = true;
+            app.pending_notice = Some("Crue progressive lancée depuis les sommets !".to_string());
             app.state_dirty = true;
         }
         "water_clear" => {
@@ -1270,6 +1329,17 @@ fn handle_client_command(txt: &str, want_rgb: &AtomicBool, shared: &Arc<Mutex<Sh
             if let (Some(nx), Some(ny)) = (json_f32(txt, "nx"), json_f32(txt, "ny")) {
                 app.game.water.enabled = true;
                 app.game.water.add_rain_at(nx, ny, 0.055, 22.0);
+            }
+        }
+        "set_kinect_tilt" => {
+            if let Some(angle) = json_f32(txt, "angle_deg") {
+                let clamped = angle.round().clamp(-27.0, 27.0);
+                app.settings.kinect_tilt_deg = clamped;
+                if let Some(ref motor) = app.kinect_motor_handle {
+                    motor.set_tilt_degs(clamped as f64);
+                }
+                app.save_dirty_since = Some(Instant::now());
+                app.state_dirty = true;
             }
         }
         "open_projector" => {

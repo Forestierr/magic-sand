@@ -21,7 +21,10 @@ pub use auto_calib::{
 pub use calibration::{project_dlt, solve_dlt_3d_to_2d, QuadCorners};
 pub use colormap::{builtin_colormaps, ColorMap, ColorStop};
 pub use filter::{DepthFilter, FilterConfig, Roi};
-pub use games::{ActiveGame, BoidGame, BoidMode, GameEngine, IslandGame, TerrainView, WaterSim};
+pub use games::{
+    ActiveGame, BoidGame, BoidMode, GameEngine, IslandGame, IslandRotationMode, LivingWorldSim,
+    TerrainView, WaterSim,
+};
 pub use plane::BasePlane;
 pub use simulator::VirtualSandbox;
 

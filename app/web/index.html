@@ -199,9 +199,17 @@
                 <!-- Options Jeu 3 : Façonne une Île -->
                 <div class="game-subpanel hidden" id="panelIsland">
                     <div class="game-info">
-                        Modelez dans le sable la silhouette de l'île demandée ! Vert = parfait, Rouge = creuser, Jaune = ajouter.
+                        Modelez dans le sable la silhouette de l'île demandée ! Rotation & échelle ajustées automatiquement. Vert = parfait, Rouge = creuser, Jaune = ajouter.
                     </div>
                     <select class="select-input" id="selIsland"></select>
+                    <div class="btn-row">
+                        <select class="select-input" id="selIslandRotMode" style="flex:1;" title="Mode d'alignement par rotation">
+                            <option value="auto_45" selected>Rotation auto ±45°</option>
+                            <option value="auto_360">Rotation libre 360°</option>
+                            <option value="fixed">Orientation fixe</option>
+                        </select>
+                        <button class="btn small" id="btnIslandRot90" title="Pivoter l'orientation de base de 90°">↻ 90°</button>
+                    </div>
                     <div class="btn-row">
                         <button class="btn small primary" id="btnIslandTimed">Partie chronométrée</button>
                         <button class="btn small" id="btnIslandFree">Mode libre</button>
@@ -218,15 +226,20 @@
                     <input type="checkbox" id="chkWaterEnabled" />
                 </label>
                 <label class="toggle-row">
-                    <span>Pluie continue sur tout le bac</span>
+                    <span>Nuages & précipitations mobiles</span>
                     <input type="checkbox" id="chkWaterRain" />
                 </label>
                 <label class="toggle-row">
                     <span>Nuage sous la main (main au-dessus du bac)</span>
                     <input type="checkbox" id="chkWaterHand" checked />
                 </label>
+                <label class="toggle-row">
+                    <span>Sources de montagne (rivières continues)</span>
+                    <input type="checkbox" id="chkWaterSprings" />
+                </label>
                 <div class="btn-row">
                     <button class="btn small primary" id="btnRainstorm">🌧️ Averse</button>
+                    <button class="btn small" id="btnFlood">🌊 Crue</button>
                     <button class="btn small" id="btnWaterClear">☀️ Sécher</button>
                 </div>
             </div>
@@ -249,6 +262,21 @@
                             <button class="seg-btn active" data-source="auto" style="flex:1;">Auto</button>
                             <button class="seg-btn" data-source="kinect" style="flex:1;">Kinect</button>
                             <button class="seg-btn" data-source="virtual" style="flex:1;">Virtuel</button>
+                        </div>
+                    </div>
+
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Moteur caméra Kinect <small id="txtMotorStatus" style="opacity:0.75;"></small></span>
+                            <strong id="valKinectTilt">0°</strong>
+                        </div>
+                        <input type="range" id="rngKinectTilt" min="-27" max="27" step="1" value="0" />
+                        <div class="btn-row" style="margin-top:4px;">
+                            <button class="btn small" id="btnTiltDown5" title="Incliner vers le bas (-5°)">▼ -5°</button>
+                            <button class="btn small" id="btnTiltDown1" title="Incliner vers le bas (-1°)">-1°</button>
+                            <button class="btn small" id="btnTiltZero" title="Remettre à l'horizontale (0°)">0°</button>
+                            <button class="btn small" id="btnTiltUp1" title="Incliner vers le haut (+1°)">+1°</button>
+                            <button class="btn small" id="btnTiltUp5" title="Incliner vers le haut (+5°)">▲ +5°</button>
                         </div>
                     </div>
 

@@ -30,9 +30,11 @@ out vec4 outColor;
 
 uniform sampler2D u_elevTex;
 uniform sampler2D u_lutTex;
+uniform sampler2D u_waterTex;
 uniform vec2 u_texSize;       // (640.0, 480.0)
 uniform vec2 u_viewportSize;  // taille en pixels du canvas
-uniform vec4 u_roiNorm;       // (x0, y0, w, h) normalisé [0..1]
+uniform vec4 u_roiNorm;       // ROI échantillonnée pour le rendu (full-frame en aperçu, ROI en projecteur)
+uniform vec4 u_sandRoiNorm;   // ROI réelle du bac (pour aligner la texture eau 120x90)
 uniform mat3 u_screenToSand;  // homographie projective (screen UV -> sandbox UV [0..1])
 uniform float u_elevMin;
 uniform float u_elevMax;
@@ -44,6 +46,9 @@ uniform int u_projMode;       // 0=topo, 1=white, 2=black, 3=grid, 4=calib_dark,
 uniform int u_showRoiBorder;
 uniform int u_flipX;
 uniform int u_flipY;
+uniform int u_hasWater;
+uniform int u_livingWorld;
+uniform float u_time;
 
 const float INVALID_THRESHOLD = -3000.0;
 
@@ -135,6 +140,7 @@ void main() {
     }
 
     vec2 kinectUv = u_roiNorm.xy + localUv * u_roiNorm.zw;
+    vec2 sandUv = (kinectUv - u_sandRoiNorm.xy) / max(vec2(0.001), u_sandRoiNorm.zw);
 
     float elev;
     bool valid = sampleElevation(kinectUv, elev);
@@ -152,7 +158,8 @@ void main() {
 
     vec3 color = texture(u_lutTex, vec2(normElev, 0.5)).rgb;
 
-    if (u_hillshade == 1) {
+    float slopeMag = 0.0;
+    if (u_hillshade == 1 || u_livingWorld == 1) {
         vec2 stepUv = vec2(2.0) / u_texSize;
         float eL, eR, eU, eD;
         bool vL = sampleElevation(kinectUv - vec2(stepUv.x, 0.0), eL);
@@ -162,12 +169,48 @@ void main() {
         if (vL && vR && vU && vD) {
             float dx = (eR - eL) * 0.12;
             float dy = (eD - eU) * 0.12;
-            vec3 normal = normalize(vec3(-dx, -dy, 1.0));
-            vec3 lightDir = normalize(vec3(-0.45, -0.55, 0.70));
-            float diffuse = clamp(dot(normal, lightDir), 0.0, 1.0);
-            float factor = mix(0.76, 1.14, diffuse);
-            float waterBlend = smoothstep(-15.0, 10.0, elev);
-            color *= mix(1.0, factor, 0.35 + 0.65 * waterBlend);
+            slopeMag = length(vec2(dx, dy));
+
+            // Détails procéduraux réalistes en mode Monde Vivant (roche sur falaises, champs plats, écume côtière)
+            if (u_livingWorld == 1) {
+                if (elev > 14.0 && elev < 150.0) {
+                    float cliff = smoothstep(0.65, 1.85, slopeMag);
+                    vec3 rockCol = vec3(0.49, 0.47, 0.44);
+                    color = mix(color, rockCol, cliff * 0.72);
+                }
+                // Variation organique douce des prairies dans les plaines plates (zéro damier carré)
+                if (elev > 10.0 && elev < 48.0 && slopeMag < 0.6) {
+                    vec2 pm = sandUv * vec2(10.0, 8.0);
+                    vec2 im = floor(pm);
+                    vec2 fm = fract(pm);
+                    fm = fm * fm * (3.0 - 2.0 * fm);
+                    float m00 = fract(sin(dot(im, vec2(127.1, 311.7))) * 43758.5453);
+                    float m10 = fract(sin(dot(im + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+                    float m01 = fract(sin(dot(im + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+                    float m11 = fract(sin(dot(im + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+                    float mNoise = mix(mix(m00, m10, fm.x), mix(m01, m11, fm.x), fm.y);
+                    float flatMask = (1.0 - smoothstep(0.2, 0.6, slopeMag))
+                                   * smoothstep(10.0, 16.0, elev)
+                                   * (1.0 - smoothstep(38.0, 48.0, elev));
+                    vec3 meadowTint = mix(vec3(0.46, 0.65, 0.28), vec3(0.68, 0.72, 0.36), mNoise);
+                    color = mix(color, meadowTint, flatMask * 0.24);
+                }
+                // Vagues et écume côtière animée autour du niveau 0
+                if (elev < 1.5 && elev > -16.0) {
+                    float wave = sin(elev * 1.4 - u_time * 3.0 + sin(sandUv.x * 24.0) * 1.2);
+                    float shoreFoam = smoothstep(-5.0, 0.5, elev) * smoothstep(0.35, 0.92, wave);
+                    color = mix(color, vec3(0.92, 0.98, 1.0), shoreFoam * 0.52);
+                }
+            }
+
+            if (u_hillshade == 1) {
+                vec3 normal = normalize(vec3(-dx, -dy, 1.0));
+                vec3 lightDir = normalize(vec3(-0.45, -0.55, 0.70));
+                float diffuse = clamp(dot(normal, lightDir), 0.0, 1.0);
+                float factor = mix(0.75, 1.15, diffuse);
+                float waterBlend = smoothstep(-15.0, 10.0, elev);
+                color *= mix(1.0, factor, 0.35 + 0.65 * waterBlend);
+            }
         }
     }
 
@@ -196,8 +239,44 @@ void main() {
                 bool isMajor = (floor(e0 * majorInv) != floor(e1 * majorInv))
                             || (floor(e0 * majorInv) != floor(e2 * majorInv));
                 float opacity = isMajor ? 0.85 : 0.48;
+                if (u_livingWorld == 1) {
+                    opacity *= 0.35; // courbes discrètes pour préserver l'aspect réel
+                }
                 color = mix(color, vec3(0.02, 0.02, 0.04), opacity);
             }
+        }
+    }
+
+    // Addon Pluie & Rivières : rendu GPU naturel (zéro rayure, reflets organiques + écume sur rapides)
+    if (u_hasWater == 1 && sandUv.x >= 0.0 && sandUv.x <= 1.0 && sandUv.y >= 0.0 && sandUv.y <= 1.0) {
+        vec2 wf = texture(u_waterTex, sandUv).rg;
+        float depth = wf.r;
+        float vel = wf.g;
+        if (depth > 0.025) {
+            float alpha = smoothstep(0.025, 0.14, depth) * mix(0.62, 0.90, smoothstep(0.05, 0.85, depth));
+
+            // Deux couches de bruit cellulaire lissé (organique, sans aucune rayure directionnelle)
+            vec2 p1 = sandUv * vec2(28.0, 21.0) + vec2(u_time * 0.45, -u_time * 0.30);
+            vec2 i1 = floor(p1);
+            vec2 f1 = fract(p1);
+            f1 = f1 * f1 * (3.0 - 2.0 * f1);
+            float n00 = fract(sin(dot(i1, vec2(127.1, 311.7))) * 43758.5453);
+            float n10 = fract(sin(dot(i1 + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+            float n01 = fract(sin(dot(i1 + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+            float n11 = fract(sin(dot(i1 + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+            float nOrg = mix(mix(n00, n10, f1.x), mix(n01, n11, f1.x), f1.y);
+
+            vec3 shallowCol = vec3(0.20, 0.76, 0.92);
+            vec3 deepCol = vec3(0.04, 0.30, 0.72);
+            vec3 wCol = mix(shallowCol, deepCol, smoothstep(0.08, 0.82, depth));
+            // Reflet de lumière doux sur la surface
+            wCol += vec3(0.09, 0.12, 0.14) * (nOrg - 0.5) * 0.85;
+
+            // Écume blanche organique uniquement sur les vrais rapides / cascades
+            float foam = smoothstep(0.28, 0.85, vel) * smoothstep(0.38, 0.82, nOrg);
+            wCol = mix(wCol, vec3(0.95, 0.99, 1.0), clamp(foam * 0.78, 0.0, 0.82));
+
+            color = mix(color, wCol, alpha);
         }
     }
 
@@ -312,12 +391,17 @@ export class SandWebGLRenderer {
             throw new Error("Erreur linkage shader WebGL2 : " + gl.getProgramInfoLog(prog));
         }
         this.program = prog;
+        this.waterW = 120;
+        this.waterH = 90;
+        this.hasWater = false;
         this.u = {
             elevTex: gl.getUniformLocation(prog, "u_elevTex"),
             lutTex: gl.getUniformLocation(prog, "u_lutTex"),
+            waterTex: gl.getUniformLocation(prog, "u_waterTex"),
             texSize: gl.getUniformLocation(prog, "u_texSize"),
             viewportSize: gl.getUniformLocation(prog, "u_viewportSize"),
             roiNorm: gl.getUniformLocation(prog, "u_roiNorm"),
+            sandRoiNorm: gl.getUniformLocation(prog, "u_sandRoiNorm"),
             screenToSand: gl.getUniformLocation(prog, "u_screenToSand"),
             elevMin: gl.getUniformLocation(prog, "u_elevMin"),
             elevMax: gl.getUniformLocation(prog, "u_elevMax"),
@@ -329,6 +413,9 @@ export class SandWebGLRenderer {
             showRoiBorder: gl.getUniformLocation(prog, "u_showRoiBorder"),
             flipX: gl.getUniformLocation(prog, "u_flipX"),
             flipY: gl.getUniformLocation(prog, "u_flipY"),
+            hasWater: gl.getUniformLocation(prog, "u_hasWater"),
+            livingWorld: gl.getUniformLocation(prog, "u_livingWorld"),
+            time: gl.getUniformLocation(prog, "u_time"),
         };
     }
 
@@ -394,6 +481,45 @@ export class SandWebGLRenderer {
             defaultLut[i * 4 + 3] = 255;
         }
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, defaultLut);
+
+        // Texture eau RG8 (120×90, R=profondeur, G=vitesse/écume, filtrage bilinéaire GPU)
+        this.waterTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.waterTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RG8,
+            this.waterW,
+            this.waterH,
+            0,
+            gl.RG,
+            gl.UNSIGNED_BYTE,
+            new Uint8Array(this.waterW * this.waterH * 2)
+        );
+    }
+
+    updateWaterRG8(w, h, bytes) {
+        if (!bytes || bytes.length < w * h * 2) return;
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.waterTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        if (w !== this.waterW || h !== this.waterH) {
+            this.waterW = w;
+            this.waterH = h;
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, bytes);
+        } else {
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RG, gl.UNSIGNED_BYTE, bytes);
+        }
+        this.hasWater = true;
+    }
+
+    clearWater() {
+        this.hasWater = false;
     }
 
     updateLut(rgbaArray) {
@@ -482,20 +608,24 @@ export class SandWebGLRenderer {
         gl.bindTexture(gl.TEXTURE_2D, this.lutTex);
         gl.uniform1i(this.u.lutTex, 1);
 
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.waterTex);
+        gl.uniform1i(this.u.waterTex, 2);
+
         gl.uniform2f(this.u.texSize, this.width, this.height);
         gl.uniform2f(this.u.viewportSize, tw, th);
         gl.uniformMatrix3fv(this.u.screenToSand, false, homography);
 
+        const rx = settings.roi_x / this.width;
+        const ry = settings.roi_y / this.height;
+        const rw = settings.roi_w / this.width;
+        const rh = settings.roi_h / this.height;
+        gl.uniform4f(this.u.sandRoiNorm, rx, ry, rw, rh);
+
         if (useFullFramePreview) {
             gl.uniform4f(this.u.roiNorm, 0.0, 0.0, 1.0, 1.0);
         } else {
-            gl.uniform4f(
-                this.u.roiNorm,
-                settings.roi_x / this.width,
-                settings.roi_y / this.height,
-                settings.roi_w / this.width,
-                settings.roi_h / this.height
-            );
+            gl.uniform4f(this.u.roiNorm, rx, ry, rw, rh);
         }
 
         gl.uniform1f(this.u.elevMin, settings.elevation_min_mm);
@@ -524,6 +654,9 @@ export class SandWebGLRenderer {
         );
         gl.uniform1i(this.u.flipX, this.isProjector && settings.flip_x ? 1 : 0);
         gl.uniform1i(this.u.flipY, this.isProjector && settings.flip_y ? 1 : 0);
+        gl.uniform1i(this.u.hasWater, this.hasWater ? 1 : 0);
+        gl.uniform1i(this.u.livingWorld, settings.colormap_id === "living_world" ? 1 : 0);
+        gl.uniform1f(this.u.time, (performance.now() * 0.001) % 3600.0);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         gl.bindVertexArray(null);

@@ -13,13 +13,6 @@ export class GameOverlayRenderer {
         this.isProjector = isProjector;
         this.gameState = null;
 
-        // Offscreen canvas pour la grille d'eau (120x90)
-        this.waterCanvas = document.createElement("canvas");
-        this.waterCanvas.width = 120;
-        this.waterCanvas.height = 90;
-        this.waterCtx = this.waterCanvas.getContext("2d");
-        this.hasWater = false;
-
         // Offscreen canvas pour la carte d'écart d'île (96x72)
         this.diffCanvas = document.createElement("canvas");
         this.diffCanvas.width = 96;
@@ -29,39 +22,6 @@ export class GameOverlayRenderer {
 
     setGameState(msg) {
         this.gameState = msg;
-        if (msg && msg.water && !msg.water.enabled) {
-            this.hasWater = false;
-        }
-    }
-
-    updateWaterBytes(w, h, bytes) {
-        if (this.waterCanvas.width !== w || this.waterCanvas.height !== h) {
-            this.waterCanvas.width = w;
-            this.waterCanvas.height = h;
-        }
-        const img = this.waterCtx.createImageData(w, h);
-        const dst = img.data;
-        let any = false;
-        const t = performance.now() * 0.004;
-
-        for (let i = 0; i < bytes.length; i++) {
-            const v = bytes[i];
-            const j = i * 4;
-            if (v < 4) {
-                dst[j + 3] = 0;
-                continue;
-            }
-            any = true;
-            const norm = v / 255.0;
-            const shimmer = Math.sin(t + (i % w) * 0.25 + Math.floor(i / w) * 0.2) * 14;
-            // Eau peu profonde = cyan lumineux / écume, eau profonde = bleu vif
-            dst[j] = Math.max(0, Math.min(255, Math.round(28 + (1 - norm) * 110 + shimmer)));
-            dst[j + 1] = Math.max(0, Math.min(255, Math.round(145 + (1 - norm) * 85 + shimmer)));
-            dst[j + 2] = 255;
-            dst[j + 3] = Math.round(90 + norm * 145);
-        }
-        this.waterCtx.putImageData(img, 0, 0);
-        this.hasWater = any;
     }
 
     /** Transforme une coordonnée normalisée du bac `[0..1]×[0..1]` en pixels écran `(px, py)`. */
@@ -83,7 +43,7 @@ export class GameOverlayRenderer {
         return [sx * w, sy * h];
     }
 
-    /** Ajuste l'orientation d'un animal si flip_x / flip_y est activé sur le projecteur. */
+    /** Ajuste l'orientation d'un élément si flip_x / flip_y est activé sur le projecteur. */
     mapAngle(angle, s) {
         if (!this.isProjector) return angle;
         let dx = Math.cos(angle);
@@ -107,22 +67,27 @@ export class GameOverlayRenderer {
 
     draw(ctx, w, h, settings) {
         if (!settings || !this.gameState) return;
-        // Ne dessine pas les jeux sur l'écran noir (pause) ou blanc (setup) ou cibles auto
+        // Ne dessine pas les overlays sur l'écran noir (pause) ou blanc (setup) ou cibles auto
         if (this.isProjector && settings.projector_mode !== "topo") return;
 
         const nowSec = performance.now() * 0.001;
+        const kind = this.gameState.kind;
 
-        // 1. Addon Pluie & Eau dynamique
-        if (this.hasWater && this.gameState.water && this.gameState.water.enabled) {
-            this._drawMappedCanvas(ctx, this.waterCanvas, settings, w, h, 0.88);
+        // 1. Thème « Monde Vivant » (forêts, villages, routes/ponts, voitures & voiliers)
+        if (kind === "none" && this.gameState.living_world) {
+            this._drawLivingWorld(ctx, w, h, settings, this.gameState.living_world, nowSec);
         }
 
         // 2. Jeu actif
-        const kind = this.gameState.kind;
         if ((kind === "mothers" || kind === "sandimals_2p") && this.gameState.boids) {
             this._drawBoidsGame(ctx, w, h, settings, this.gameState.boids, nowSec);
         } else if (kind === "island" && this.gameState.island) {
             this._drawIslandGame(ctx, w, h, settings, this.gameState.island);
+        }
+
+        // 3. Addon Pluie & Rivières : marqueurs de sources + nuages animés sous la main
+        if (this.gameState.water && this.gameState.water.enabled) {
+            this._drawWaterExtras(ctx, w, h, settings, this.gameState.water, nowSec);
         }
     }
 
@@ -508,14 +473,539 @@ export class GameOverlayRenderer {
         ctx.fillStyle = "#ffffff";
         ctx.fillText(topText, rect.x + rect.w * 0.5, by + (fontSize + 16) * 0.5);
 
-        // Barre de score en bas
-        const scoreText = `Score : ${isl.score.toFixed(0)} %   •   Record (${isl.island_name}) : ${isl.high_score.toFixed(0)} %`;
+        // Barre de score en bas (avec angle de rotation aligné)
+        const ang = typeof isl.angle_deg === "number" ? isl.angle_deg : 0;
+        const angTxt = ang >= 0 ? `+${ang}°` : `${ang}°`;
+        const scoreText = `Score : ${isl.score.toFixed(0)} %   •   ∠ ${angTxt}   •   Record (${isl.island_name}) : ${isl.high_score.toFixed(0)} %`;
         const sw = ctx.measureText(scoreText).width + 32;
         const sbx = rect.x + (rect.w - sw) * 0.5;
         const sby = rect.y + rect.h - (fontSize + 28);
         this._pill(ctx, sbx, sby, sw, fontSize + 16, "rgba(10,16,24,0.85)", "#22c55e");
         ctx.fillStyle = "#86efac";
         ctx.fillText(scoreText, rect.x + rect.w * 0.5, sby + (fontSize + 16) * 0.5);
+
+        ctx.restore();
+    }
+
+    // =========================================================================
+    // THÈME « MONDE VIVANT » : champs, routes courbes, ponts, ports, forêts,
+    // palmiers, éoliennes, villages, trafic, voiliers & oiseaux
+    // =========================================================================
+    _drawLivingWorld(ctx, w, h, s, lw, nowSec) {
+        const rect = this.activeRect(s, w, h);
+        const sc = Math.min(rect.w, rect.h) / 480.0;
+
+        // 0. Champs agricoles autour des villages de plaine
+        if (lw.fields && lw.fields.length > 0) {
+            const fills = ["rgba(217, 179, 72, 0.58)", "rgba(132, 184, 72, 0.54)", "rgba(161, 118, 68, 0.48)"];
+            const lines = ["rgba(161, 120, 28, 0.42)", "rgba(77, 124, 38, 0.36)", "rgba(108, 72, 34, 0.38)"];
+            ctx.save();
+            for (const f of lw.fields) {
+                const [fx, fy] = this.mapPoint(f[0], f[1], s, w, h);
+                const ang = this.mapAngle(f[2], s);
+                const kind = f[3] % 3;
+                const fw = 22 * sc;
+                const fh = 14 * sc;
+
+                ctx.save();
+                ctx.translate(fx, fy);
+                ctx.rotate(ang);
+                ctx.fillStyle = fills[kind];
+                ctx.beginPath();
+                ctx.roundRect(-fw * 0.5, -fh * 0.5, fw, fh, 2.5 * sc);
+                ctx.fill();
+
+                // Sillons agricoles parallèles
+                ctx.strokeStyle = lines[kind];
+                ctx.lineWidth = Math.max(0.7, 0.9 * sc);
+                for (let sy = -fh * 0.36; sy <= fh * 0.36; sy += 3.2 * sc) {
+                    ctx.beginPath();
+                    ctx.moveTo(-fw * 0.44, sy);
+                    ctx.lineTo(fw * 0.44, sy);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        // 1. Routes courbes & Ponts courts
+        if (lw.roads && lw.roads.length > 0) {
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            for (const road of lw.roads) {
+                if (road.length < 2) continue;
+                const pts = road.map((p) => {
+                    const [px, py] = this.mapPoint(p[0], p[1], s, w, h);
+                    return [px, py, p[2] === 1];
+                });
+
+                ctx.beginPath();
+                ctx.moveTo(pts[0][0], pts[0][1]);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+                ctx.strokeStyle = "rgba(214, 211, 200, 0.65)";
+                ctx.lineWidth = Math.max(3.6, 6.8 * sc);
+                ctx.stroke();
+
+                ctx.strokeStyle = "#334155";
+                ctx.lineWidth = Math.max(2.3, 4.8 * sc);
+                ctx.stroke();
+
+                ctx.save();
+                ctx.setLineDash([4.2 * sc, 5.2 * sc]);
+                ctx.strokeStyle = "rgba(248, 250, 252, 0.72)";
+                ctx.lineWidth = Math.max(0.7, 1.0 * sc);
+                ctx.stroke();
+                ctx.restore();
+
+                // Segments de ponts (tablier bois + rambardes)
+                for (let i = 1; i < pts.length; i++) {
+                    if (!pts[i][2] && !pts[i - 1][2]) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+                    ctx.lineTo(pts[i][0], pts[i][1]);
+                    ctx.strokeStyle = "#f5e6c8";
+                    ctx.lineWidth = Math.max(5.2, 8.6 * sc);
+                    ctx.stroke();
+                    ctx.strokeStyle = "#92400e";
+                    ctx.lineWidth = Math.max(3.4, 5.8 * sc);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        // 2. Forêts diversifiées (feuillus, sapins étoilés, palmiers côtiers)
+        if (lw.trees && lw.trees.length > 0) {
+            ctx.save();
+            for (let idx = 0; idx < lw.trees.length; idx++) {
+                const t = lw.trees[idx];
+                const [tx, ty] = this.mapPoint(t[0], t[1], s, w, h);
+                const r = (3.2 + t[2] * 2.5) * sc;
+                const kind = t[3] || 0;
+
+                if (kind === 2) {
+                    // Palmier sur plage (6 palmes vert vif)
+                    ctx.strokeStyle = "#15803d";
+                    ctx.lineWidth = Math.max(1.2, 1.8 * sc);
+                    ctx.lineCap = "round";
+                    const sway = Math.sin(nowSec * 1.8 + idx) * 0.08;
+                    for (let k = 0; k < 6; k++) {
+                        const a = (k / 6) * Math.PI * 2 + sway;
+                        ctx.beginPath();
+                        ctx.moveTo(tx, ty);
+                        ctx.lineTo(tx + Math.cos(a) * r * 1.35, ty + Math.sin(a) * r * 1.35);
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = "#854d0e";
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, r * 0.28, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (kind === 1) {
+                    // Sapin de montagne (silhouette étoilée à 6 branches)
+                    ctx.fillStyle = "rgba(8, 20, 12, 0.34)";
+                    ctx.beginPath();
+                    ctx.arc(tx + r * 0.3, ty + r * 0.34, r * 0.92, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#14532d";
+                    ctx.beginPath();
+                    for (let k = 0; k < 12; k++) {
+                        const a = (k / 12) * Math.PI * 2 + (idx % 5) * 0.2;
+                        const rr = k % 2 === 0 ? r * 1.18 : r * 0.56;
+                        const px = tx + Math.cos(a) * rr;
+                        const py = ty + Math.sin(a) * rr;
+                        if (k === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = "#22c55e";
+                    ctx.beginPath();
+                    ctx.arc(tx - r * 0.14, ty - r * 0.14, r * 0.35, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // Feuillu organique (double houppier aux nuances variées)
+                    const shade = idx % 3;
+                    const baseCol = shade === 0 ? "#2f855a" : shade === 1 ? "#3f8f4b" : "#4d7c0f";
+                    const hiCol = shade === 0 ? "#65a30d" : shade === 1 ? "#84cc16" : "#a3b833";
+
+                    ctx.fillStyle = "rgba(10, 22, 12, 0.30)";
+                    ctx.beginPath();
+                    ctx.arc(tx + r * 0.3, ty + r * 0.35, r * 0.95, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = baseCol;
+                    ctx.beginPath();
+                    ctx.arc(tx, ty, r, 0, Math.PI * 2);
+                    ctx.arc(tx + r * 0.35, ty - r * 0.2, r * 0.65, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = hiCol;
+                    ctx.beginPath();
+                    ctx.arc(tx - r * 0.2, ty - r * 0.22, r * 0.58, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        // 3. Villages (plaine, port côtier avec ponton, ou hameau alpin)
+        if (lw.villages && lw.villages.length > 0) {
+            const plainRoofs = ["#dc2626", "#c2410c", "#b45309", "#991b1b", "#d97706"];
+            const alpineRoofs = ["#475569", "#334155", "#64748b", "#78350f"];
+            ctx.save();
+            for (let vi = 0; vi < lw.villages.length; vi++) {
+                const v = lw.villages[vi];
+                const [vx, vy] = this.mapPoint(v[0], v[1], s, w, h);
+                const count = v[2] || 5;
+                const seed = v[3] || 1;
+                const kind = v[4] || 0;
+                const dockAng = this.mapAngle(v[5] || 0, s);
+
+                // Ponton en bois si village côtier
+                if (kind === 1) {
+                    ctx.save();
+                    ctx.translate(vx, vy);
+                    ctx.rotate(dockAng);
+                    ctx.fillStyle = "#92400e";
+                    ctx.strokeStyle = "#fde68a";
+                    ctx.lineWidth = Math.max(0.7, 0.9 * sc);
+                    ctx.fillRect(8 * sc, -2.2 * sc, 17 * sc, 4.4 * sc);
+                    ctx.strokeRect(8 * sc, -2.2 * sc, 17 * sc, 4.4 * sc);
+                    // Petite barque amarrée au ponton
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.beginPath();
+                    ctx.ellipse(21 * sc, 4.6 * sc, 3.6 * sc, 1.5 * sc, 0.15, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Place centrale pavée
+                ctx.fillStyle = "rgba(226, 222, 210, 0.62)";
+                ctx.beginPath();
+                ctx.arc(vx, vy, 9.2 * sc, 0, Math.PI * 2);
+                ctx.fill();
+
+                const palette = kind === 2 ? alpineRoofs : plainRoofs;
+                for (let i = 0; i < count; i++) {
+                    const ang = (i / count) * Math.PI * 2 + (seed % 7) * 0.4;
+                    const dist = (i === 0 ? 3.5 : 10.2 + ((seed + i * 19) % 5) * 1.4) * sc;
+                    const hx = vx + Math.cos(ang) * dist;
+                    const hy = vy + Math.sin(ang) * dist;
+                    const hw = (5.8 + ((seed + i * 7) % 3) * 1.2) * sc;
+                    const hh = (4.4 + ((seed + i * 11) % 3) * 0.9) * sc;
+                    const roof = palette[(seed + i) % palette.length];
+
+                    ctx.save();
+                    ctx.translate(hx, hy);
+                    ctx.rotate(ang + Math.PI * 0.5);
+
+                    ctx.fillStyle = "rgba(15, 23, 42, 0.42)";
+                    ctx.fillRect(-hw * 0.5 + 1.4 * sc, -hh * 0.5 + 1.5 * sc, hw, hh);
+
+                    ctx.fillStyle = roof;
+                    ctx.fillRect(-hw * 0.5, -hh * 0.5, hw, hh);
+                    ctx.strokeStyle = "rgba(255, 248, 235, 0.72)";
+                    ctx.lineWidth = Math.max(0.7, 0.9 * sc);
+                    ctx.strokeRect(-hw * 0.5, -hh * 0.5, hw, hh);
+
+                    ctx.beginPath();
+                    ctx.moveTo(-hw * 0.48, 0);
+                    ctx.lineTo(hw * 0.48, 0);
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+                    ctx.stroke();
+
+                    // Petit clocher sur la maison centrale du plus grand village
+                    if (vi === 0 && i === 0) {
+                        ctx.fillStyle = "#f8fafc";
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 2.0 * sc, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = "#334155";
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                }
+            }
+            ctx.restore();
+        }
+
+        // 4. Éoliennes animées sur les crêtes ventées
+        if (lw.windmills && lw.windmills.length > 0) {
+            ctx.save();
+            for (let i = 0; i < lw.windmills.length; i++) {
+                const [wx, wy] = this.mapPoint(lw.windmills[i][0], lw.windmills[i][1], s, w, h);
+                const rot = nowSec * 2.4 + i * 1.1;
+                const blade = 9.5 * sc;
+
+                // Ombre au sol
+                ctx.fillStyle = "rgba(15, 23, 42, 0.28)";
+                ctx.beginPath();
+                ctx.ellipse(wx + 3.5 * sc, wy + 3.5 * sc, 4.5 * sc, 2.2 * sc, 0.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 3 pales blanches tournantes
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = Math.max(1.3, 1.9 * sc);
+                ctx.lineCap = "round";
+                for (let b = 0; b < 3; b++) {
+                    const a = rot + (b * Math.PI * 2) / 3;
+                    ctx.beginPath();
+                    ctx.moveTo(wx, wy);
+                    ctx.lineTo(wx + Math.cos(a) * blade, wy + Math.sin(a) * blade);
+                    ctx.stroke();
+                }
+                ctx.fillStyle = "#e2e8f0";
+                ctx.strokeStyle = "#475569";
+                ctx.lineWidth = Math.max(0.8, 1.0 * sc);
+                ctx.beginPath();
+                ctx.arc(wx, wy, 2.2 * sc, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 5. Trafic routier (voitures & petits camions/bus)
+        if (lw.cars && lw.cars.length > 0) {
+            const carColors = ["#ef4444", "#facc15", "#38bdf8", "#f8fafc", "#22c55e"];
+            ctx.save();
+            for (const c of lw.cars) {
+                const [cx, cy] = this.mapPoint(c[0], c[1], s, w, h);
+                const angle = this.mapAngle(c[2], s);
+                const col = carColors[c[3] % carColors.length];
+                const isTruck = c[4] === 1;
+                const len = (isTruck ? 8.8 : 6.0) * sc;
+                const wid = (isTruck ? 3.6 : 3.0) * sc;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(angle);
+
+                ctx.fillStyle = "rgba(254, 249, 195, 0.30)";
+                ctx.beginPath();
+                ctx.moveTo(len * 0.5, -wid * 0.35);
+                ctx.lineTo(len * 1.35, -wid * 0.72);
+                ctx.lineTo(len * 1.35, wid * 0.72);
+                ctx.lineTo(len * 0.5, wid * 0.35);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = isTruck ? "#f8fafc" : col;
+                ctx.strokeStyle = "#0f172a";
+                ctx.lineWidth = Math.max(0.7, 0.9 * sc);
+                ctx.beginPath();
+                ctx.roundRect(-len * 0.5, -wid * 0.5, len, wid, 1.1 * sc);
+                ctx.fill();
+                ctx.stroke();
+
+                if (isTruck) {
+                    // Cabine colorée à l'avant du camion
+                    ctx.fillStyle = col;
+                    ctx.fillRect(len * 0.14, -wid * 0.45, len * 0.34, wid * 0.9);
+                } else {
+                    ctx.fillStyle = "#1e293b";
+                    ctx.fillRect(0.2 * sc, -wid * 0.36, len * 0.24, wid * 0.72);
+                }
+
+                ctx.fillStyle = "#ff2222";
+                ctx.fillRect(-len * 0.52, -wid * 0.38, 0.9 * sc, wid * 0.25);
+                ctx.fillRect(-len * 0.52, wid * 0.13, 0.9 * sc, wid * 0.25);
+
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        // 6. Voiliers / Bateaux sur la mer et les grands lacs
+        if (lw.boats && lw.boats.length > 0) {
+            const sailTints = ["#ffffff", "#fef08a", "#bae6fd", "#fecaca"];
+            ctx.save();
+            for (const b of lw.boats) {
+                const [bx, by] = this.mapPoint(b[0], b[1], s, w, h);
+                const angle = this.mapAngle(b[2], s);
+                const sailCol = sailTints[b[3] % sailTints.length];
+                const bl = 8.5 * sc;
+                const bw = 3.6 * sc;
+
+                ctx.save();
+                ctx.translate(bx, by);
+                ctx.rotate(angle);
+
+                ctx.strokeStyle = "rgba(224, 242, 254, 0.55)";
+                ctx.lineWidth = Math.max(1, 1.4 * sc);
+                ctx.beginPath();
+                ctx.moveTo(-bl * 0.5, 0);
+                ctx.lineTo(-bl * 1.9, -bw * 1.05);
+                ctx.moveTo(-bl * 0.5, 0);
+                ctx.lineTo(-bl * 1.9, bw * 1.05);
+                ctx.stroke();
+
+                ctx.fillStyle = "#7c2d12";
+                ctx.strokeStyle = "#f8fafc";
+                ctx.lineWidth = Math.max(0.8, 1.0 * sc);
+                ctx.beginPath();
+                ctx.moveTo(bl * 0.65, 0);
+                ctx.quadraticCurveTo(0, -bw * 0.65, -bl * 0.55, -bw * 0.42);
+                ctx.lineTo(-bl * 0.55, bw * 0.42);
+                ctx.quadraticCurveTo(0, bw * 0.65, bl * 0.65, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                const sway = Math.sin(nowSec * 2.5 + bx * 0.05) * 0.8 * sc;
+                ctx.fillStyle = sailCol;
+                ctx.beginPath();
+                ctx.moveTo(bl * 0.15, -bw * 0.1);
+                ctx.quadraticCurveTo(-bl * 0.15, -bw * 1.2 + sway, -bl * 0.35, bw * 0.7);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        // 7. Oiseaux planant au-dessus du relief
+        if (lw.birds && lw.birds.length > 0) {
+            ctx.save();
+            ctx.lineCap = "round";
+            for (let i = 0; i < lw.birds.length; i++) {
+                const [bx, by] = this.mapPoint(lw.birds[i][0], lw.birds[i][1], s, w, h);
+                const angle = this.mapAngle(lw.birds[i][2], s);
+                const flap = Math.sin(nowSec * 7.5 + i * 1.7) * 2.2 * sc;
+                const span = 5.2 * sc;
+
+                // Petite ombre au sol
+                ctx.strokeStyle = "rgba(15, 23, 42, 0.22)";
+                ctx.lineWidth = Math.max(1, 1.3 * sc);
+                ctx.save();
+                ctx.translate(bx + 7 * sc, by + 9 * sc);
+                ctx.rotate(angle);
+                ctx.beginPath();
+                ctx.moveTo(-2 * sc, -span);
+                ctx.quadraticCurveTo(1 * sc, 0, -2 * sc, span);
+                ctx.stroke();
+                ctx.restore();
+
+                // Oiseau blanc
+                ctx.save();
+                ctx.translate(bx, by);
+                ctx.rotate(angle);
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+                ctx.lineWidth = Math.max(1.2, 1.6 * sc);
+                ctx.beginPath();
+                ctx.moveTo(-2.2 * sc, -span + flap * 0.35);
+                ctx.quadraticCurveTo(1.6 * sc, -span * 0.35, 2.0 * sc, 0);
+                ctx.quadraticCurveTo(1.6 * sc, span * 0.35, -2.2 * sc, span - flap * 0.35);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+    }
+
+    // =========================================================================
+    // ADDON PLUIE & RIVIÈRES : Nuages météo mobiles, nuages sous la main & sources
+    // =========================================================================
+    _drawWaterExtras(ctx, w, h, s, water, nowSec) {
+        const rect = this.activeRect(s, w, h);
+        const sc = Math.min(rect.w, rect.h) / 480.0;
+
+        // 1. Sources de montagne (anneaux d'eau pulsants)
+        if (water.springs && water.springs.length > 0) {
+            ctx.save();
+            for (const sp of water.springs) {
+                const [sx, sy] = this.mapPoint(sp[0], sp[1], s, w, h);
+                const phase = (nowSec * 1.3) % 1.0;
+                ctx.beginPath();
+                ctx.arc(sx, sy, (4.5 + phase * 13) * sc, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(186, 230, 253, ${(1 - phase) * 0.85})`;
+                ctx.lineWidth = Math.max(1.4, 2.0 * sc);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(sx, sy, 4.0 * sc, 0, Math.PI * 2);
+                ctx.fillStyle = "#38bdf8";
+                ctx.fill();
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = Math.max(1.1, 1.5 * sc);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 2. Nuages météo mobiles (se chargent sur mer, pleuvent sur les reliefs)
+        if (water.weather_clouds && water.weather_clouds.length > 0) {
+            for (let i = 0; i < water.weather_clouds.length; i++) {
+                const wc = water.weather_clouds[i];
+                const [cx, cy] = this.mapPoint(wc[0], wc[1], s, w, h);
+                const r = Math.max(16, wc[2] * rect.w * 0.42);
+                const moisture = wc[3];
+                const raining = wc[4] === 1;
+                this._drawSoftCloud(ctx, cx, cy, r, moisture, raining, nowSec + i * 1.7, sc);
+            }
+        }
+
+        // 3. Nuages sous la main (Kinect réelle uniquement)
+        if (water.clouds && water.clouds.length > 0) {
+            for (let i = 0; i < water.clouds.length; i++) {
+                const cl = water.clouds[i];
+                const [cx, cy] = this.mapPoint(cl[0], cl[1], s, w, h);
+                this._drawSoftCloud(ctx, cx, cy, 24 * sc, 0.9, true, nowSec + i * 2.3, sc);
+            }
+        }
+    }
+
+    /** Dessine un nuage moelleux uni (avec ombre douce + pluie animée uniquement s'il pleut). */
+    _drawSoftCloud(ctx, cx, cy, r, moisture, raining, t, sc) {
+        const bob = Math.sin(t * 2.4) * 2.0 * sc;
+        ctx.save();
+
+        // Fines gouttes de pluie animées sous le nuage s'il pleut
+        if (raining) {
+            ctx.strokeStyle = "rgba(147, 197, 253, 0.85)";
+            ctx.lineWidth = Math.max(1.2, 1.7 * sc);
+            ctx.lineCap = "round";
+            for (let i = 0; i < 7; i++) {
+                const phase = (t * 2.8 + i * 0.19) % 1.0;
+                const dx = (i - 3) * (r * 0.28);
+                const dy = r * 0.25 + phase * r * 1.05;
+                ctx.beginPath();
+                ctx.moveTo(cx + dx, cy + dy);
+                ctx.lineTo(cx + dx - 1.6 * sc, cy + dy + 5.5 * sc);
+                ctx.stroke();
+            }
+        }
+
+        // Ombre douce au sol
+        ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
+        ctx.beginPath();
+        ctx.ellipse(cx + r * 0.18, cy + r * 0.58, r * 1.15, r * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Couleur du nuage selon son humidité : blanc pur (sec) → gris-bleu doux (chargé de pluie)
+        const shade = Math.round(250 - moisture * 52);
+        const blue = Math.round(255 - moisture * 28);
+        ctx.fillStyle = `rgba(${shade}, ${shade + 3}, ${blue}, 0.86)`;
+
+        // Silhouette moelleuse unie (sans traits intérieurs qui se croisent !)
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.68, cy + bob + r * 0.08, r * 0.52, 0, Math.PI * 2);
+        ctx.arc(cx - r * 0.22, cy + bob - r * 0.18, r * 0.68, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.34, cy + bob - r * 0.10, r * 0.60, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.74, cy + bob + r * 0.12, r * 0.46, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Reflet lumineux supérieur
+        ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.26, cy + bob - r * 0.32, r * 0.42, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.26, cy + bob - r * 0.24, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
 
         ctx.restore();
     }

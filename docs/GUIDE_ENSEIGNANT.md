@@ -45,7 +45,8 @@ Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de r
 - **⏸ Pause (Noir)** (ou touche **`Espace`**) : coupe immédiatement la lumière sur le bac quand vous expliquez une consigne aux élèves.
 - **▶ Lancer (Topo)** : reprend la projection.
 - **Niveau de l'eau** : faites glisser le curseur pour faire monter ou descendre la mer (pratique si les élèves ont déplacé beaucoup de sable).
-- **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Volcan & Lave*, *Banquise*, *Planète Mars*).
+- **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Sable naturel*, *Volcan & Lave*, *Banquise*, et **Monde Vivant** avec forêts, villages côtiers/alpins, ports, champs, moulins, routes, ponts, véhicules, voiliers et oiseaux).
+- **Inclinaison de la Kinect** : dans *Réglages avancés → Moteur caméra Kinect*, vous pouvez ajuster l'angle de la caméra (`-27°` à `+27°`) directement depuis le tableau de bord.
 - **Quitter** : en fin de séance, fermez simplement la fenêtre principale (`⌘Q` sur Mac) ou cliquez sur le bouton rouge **« Quitter »** en haut à droite. Les deux fenêtres se ferment proprement.
 
 ---
@@ -54,6 +55,6 @@ Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de r
 
 - **🐟 Animaux & Mamans** *(touche `M`)* : une Maman Poisson (dans l'eau) et une Maman Lapin (sur terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour aider les petits à rejoindre leur maman (ils deviennent arc-en-ciel !).
 - **🦈 Animaux 2 Joueurs** *(touches `1` à `4`)* : le bac est divisé en deux moitiés (Joueur 1 / Joueur 2). Attirez les poissons (nourriture) et les lapins (peaux) de votre côté tout en évitant les requins !
-- **🏝️ Façonne une Île** : les élèves modèlent une île du monde (Australie, Islande, Madagascar, Groenland, Crète, Sicile, Royaume-Uni, Bornholm, Ærø) en suivant le contour lumineux projeté sur le sable (vert = parfait, rouge = creuser, jaune = ajouter).
-- **🌧️ Pluie & Rivières** : activez l'écoulement d'eau et cliquez sur **Averse** (ou placez simplement votre main au-dessus d'une montagne pour faire pleuvoir dessous !).
+- **🏝️ Façonne une Île** : les élèves modèlent une île du monde (Australie, Islande, Madagascar, Groenland, Crète, Sicile, Royaume-Uni, Bornholm, Ærø) en suivant le contour lumineux projeté sur le sable (vert = parfait, rouge = creuser, jaune = ajouter). La détection suit automatiquement l'orientation de l'île (`Auto ±45°`, `360°`, ou rotation manuelle `↻ 90°`) et s'adapte à sa taille.
+- **🌧️ Pluie & Rivières** : activez l'écoulement d'eau pour observer le cycle de l'eau en direct : **Nuages & précipitations mobiles** (se chargent sur la mer et pleuvent sur les montagnes), **Nuage sous la main** (placez votre main à 15–30 cm au-dessus du sable), **Sources de montagne** permanentes, **Averse** ou **Crue** progressive depuis les sommets !
 

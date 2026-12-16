@@ -3,15 +3,47 @@
 //! Utilise les 9 îles officielles de `Magic-Sand-old` (Australie, Groenland, Islande,
 //! Madagascar, Sicile, Crète, Royaume-Uni, Bornholm, Ærø) :
 //! - Extrait la plus grande composante connexe de terre (`elevation > 0 mm`) qui ne touche pas les bords
-//! - Aligne le centre de masse de l'île de référence sur l'île façonnée par les élèves
+//! - Met automatiquement l'île de référence à l'échelle de l'île façonnée (`factor = sqrt(A_sable / A_ref)`)
+//! - Aligne le centre de masse et recherche le meilleur angle de rotation (comme `MapGameController.cpp` :
+//!   `±45°` par défaut, ou `360°` libre, + rotation manuelle par pas de `90°`)
 //! - Calcule le score de similarité DICE (`2 * |I ∩ T| / (|I| + |T|) * 100%`)
-//! - Projette le contour de l'île cible + la carte d'écart (vert = parfait, rouge = creuser, jaune = ajouter)
+//! - Projette le contour de l'île cible (tourné & mis à l'échelle) + la carte d'écart (vert/rouge/jaune)
 //! - Supporte la séquence chronométrée officielle (`30s -> 60s -> 30s`) ET un mode Libre pour la classe !
 
 use std::collections::{HashMap, VecDeque};
 
 use super::boids::TerrainView;
 use super::islands_data::{IslandDef, ISLANDS, MASK_H, MASK_W};
+
+/// Mode de recherche de rotation de l'île cible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IslandRotationMode {
+    /// Fidèle à `Magic-Sand-old` (`MinSearchAngle..MaxSearchAngle`) : cherche le meilleur angle dans `±45°` autour de `base_angle_deg`.
+    Auto45,
+    /// Rotation libre sur `360°` (idéal quand les élèves sont répartis autour des 4 côtés du bac).
+    Auto360,
+    /// Orientation verrouillée sur `base_angle_deg` (pas d'auto-rotation).
+    Fixed,
+}
+
+impl IslandRotationMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto45 => "auto_45",
+            Self::Auto360 => "auto_360",
+            Self::Fixed => "fixed",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "auto_45" => Some(Self::Auto45),
+            "auto_360" => Some(Self::Auto360),
+            "fixed" => Some(Self::Fixed),
+            _ => None,
+        }
+    }
+}
 
 /// Étapes de la séquence officielle « Façonne une Île ».
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +84,8 @@ impl IslandPhase {
         match self {
             Self::FreePractice => format!("Mode libre — Façonnez : {island_name}"),
             Self::BuildBaseIsland => {
-                "Étape 1 : Façonnez une grande île au milieu du bac (sans toucher les bords !)".to_string()
+                "Étape 1 : Façonnez une grande île au milieu du bac (sans toucher les bords !)"
+                    .to_string()
             }
             Self::Round1 => format!("Manche 1 : Donnez-lui la forme de : {island_name} !"),
             Self::InterResult1 => format!("Résultat intermédiaire — {island_name}"),
@@ -79,8 +112,12 @@ pub struct IslandGame {
     pub has_valid_island: bool,
     pub current_score: f32,
     pub best_score_this_game: f32,
+    pub rotation_mode: IslandRotationMode,
+    pub base_angle_deg: f32,
+    pub best_angle_deg: f32,
+    pub best_scale: f32,
     pub high_scores: HashMap<String, f32>,
-    pub contour_points: Vec<[f32; 2]>, // Points du contour cible aligné [0..1]
+    pub contour_points: Vec<[f32; 2]>, // Points du contour cible aligné, mis à l'échelle & tourné [0..1]
     pub diff_grid: Vec<u8>,            // 96×72 : 0=eau, 1=OK(vert), 2=en trop(rouge), 3=manque(jaune)
     eval_accum: f32,
 }
@@ -106,6 +143,9 @@ impl IslandGame {
             (IslandPhase::BuildBaseIsland, 30.0)
         };
 
+        let ref_bits = &ISLANDS[island_idx].bits;
+        let (ref_cx, ref_cy, _) = mask_stats(ref_bits);
+
         let mut g = Self {
             island_idx,
             phase,
@@ -114,12 +154,16 @@ impl IslandGame {
             has_valid_island: false,
             current_score: 0.0,
             best_score_this_game: 0.0,
+            rotation_mode: IslandRotationMode::Auto45,
+            base_angle_deg: 0.0,
+            best_angle_deg: 0.0,
+            best_scale: 1.0,
             high_scores,
             contour_points: Vec::new(),
             diff_grid: vec![0; MASK_W * MASK_H],
             eval_accum: 1.0,
         };
-        g.contour_points = extract_shifted_contour(&ISLANDS[island_idx].bits, 0, 0);
+        g.contour_points = extract_transformed_contour(ref_bits, ref_cx, ref_cy, ref_cx, ref_cy, 1.0, 0.0);
         g
     }
 
@@ -131,9 +175,33 @@ impl IslandGame {
         if let Some(idx) = ISLANDS.iter().position(|d| d.id == island_id) {
             self.island_idx = idx;
             self.best_score_this_game = 0.0;
-            self.contour_points = extract_shifted_contour(&ISLANDS[idx].bits, 0, 0);
+            self.best_angle_deg = self.base_angle_deg;
+            self.best_scale = 1.0;
+            let ref_bits = &ISLANDS[idx].bits;
+            let (ref_cx, ref_cy, _) = mask_stats(ref_bits);
+            self.contour_points = extract_transformed_contour(
+                ref_bits,
+                ref_cx,
+                ref_cy,
+                ref_cx,
+                ref_cy,
+                1.0,
+                self.base_angle_deg,
+            );
             self.eval_accum = 1.0;
         }
+    }
+
+    /// Fait pivoter l'orientation de référence de 90° (utile selon le côté du bac où se tiennent les élèves).
+    pub fn rotate_90(&mut self) {
+        self.base_angle_deg = normalize_angle_deg(self.base_angle_deg + 90.0);
+        self.best_angle_deg = self.base_angle_deg;
+        self.eval_accum = 1.0;
+    }
+
+    pub fn set_rotation_mode(&mut self, mode: IslandRotationMode) {
+        self.rotation_mode = mode;
+        self.eval_accum = 1.0;
     }
 
     /// Passe manuellement à l'étape suivante (comme `ButtonPressed()` dans `Magic-Sand-old`).
@@ -206,30 +274,55 @@ impl IslandGame {
         };
 
         let ref_bits = &ISLANDS[self.island_idx].bits;
-        let (ref_cx, ref_cy) = mask_centroid(ref_bits);
+        let (ref_cx, ref_cy, ref_area) = mask_stats(ref_bits);
 
-        let shift_x = if active_count >= 60 {
-            (active_cx - ref_cx).round() as i32
+        // 3. Centrage + mise à l'échelle par aire (comme `factor = sqrt(AfMap / ArefMap)` de Magic-Sand-old)
+        let (target_cx, target_cy, scale) = if active_count >= 60 && ref_area > 0 {
+            let raw_scale = (active_count as f32 / ref_area as f32).sqrt();
+            (active_cx, active_cy, raw_scale.clamp(0.60, 1.50))
         } else {
-            0
-        };
-        let shift_y = if active_count >= 60 {
-            (active_cy - ref_cy).round() as i32
-        } else {
-            0
+            (MASK_W as f32 * 0.5, MASK_H as f32 * 0.5, 1.0)
         };
 
-        // 3. Calcule le score DICE et la carte d'écart (vert / rouge / jaune)
+        // 4. Recherche du meilleur angle de rotation (en 2 passes : grossière puis raffinement au degré près)
+        let best_angle = if active_count >= 60 {
+            find_best_rotation_angle(
+                &active_land,
+                ref_bits,
+                ref_cx,
+                ref_cy,
+                target_cx,
+                target_cy,
+                scale,
+                self.rotation_mode,
+                self.base_angle_deg,
+            )
+        } else {
+            self.base_angle_deg
+        };
+
+        self.best_angle_deg = normalize_angle_deg(best_angle);
+        self.best_scale = scale;
+
+        // 5. Calcule le score DICE final et la carte d'écart (vert / rouge / jaune) à l'angle optimal
+        let rad = self.best_angle_deg.to_radians();
+        let cos_a = rad.cos();
+        let sin_a = rad.sin();
+        let inv_scale = 1.0 / scale;
+
         let mut inter = 0usize;
         let mut land_cnt = 0usize;
         let mut ref_cnt = 0usize;
 
         for y in 0..MASK_H {
+            let dy = (y as f32 - target_cy) * inv_scale;
+            let row = y * MASK_W;
             for x in 0..MASK_W {
-                let idx = y * MASK_W + x;
+                let idx = row + x;
                 let is_sand = active_land[idx];
-                let rx = x as i32 - shift_x;
-                let ry = y as i32 - shift_y;
+                let dx = (x as f32 - target_cx) * inv_scale;
+                let rx = (ref_cx + dx * cos_a + dy * sin_a).round() as i32;
+                let ry = (ref_cy - dx * sin_a + dy * cos_a).round() as i32;
                 let is_ref = if rx >= 0 && rx < MASK_W as i32 && ry >= 0 && ry < MASK_H as i32 {
                     bit_at(ref_bits, rx as usize, ry as usize)
                 } else {
@@ -272,7 +365,15 @@ impl IslandGame {
             *entry = dice;
         }
 
-        self.contour_points = extract_shifted_contour(ref_bits, shift_x, shift_y);
+        self.contour_points = extract_transformed_contour(
+            ref_bits,
+            ref_cx,
+            ref_cy,
+            target_cx,
+            target_cy,
+            scale,
+            self.best_angle_deg,
+        );
     }
 
     pub fn remaining_secs(&self) -> f32 {
@@ -291,7 +392,7 @@ impl IslandGame {
         let prompt = self.phase.prompt_fr(def.name);
         let mut out = String::with_capacity(4096);
         out.push_str(&format!(
-            "{{\"island_id\":\"{}\",\"island_name\":\"{}\",\"phase\":\"{}\",\"prompt\":\"{}\",\"remaining_secs\":{:.1},\"has_valid_island\":{},\"score\":{:.1},\"high_score\":{:.1},\"show_diff\":{},\"grid_w\":{},\"grid_h\":{},\"contour\":[",
+            "{{\"island_id\":\"{}\",\"island_name\":\"{}\",\"phase\":\"{}\",\"prompt\":\"{}\",\"remaining_secs\":{:.1},\"has_valid_island\":{},\"score\":{:.1},\"high_score\":{:.1},\"angle_deg\":{:.0},\"base_angle_deg\":{:.0},\"scale\":{:.2},\"rotation_mode\":\"{}\",\"show_diff\":{},\"grid_w\":{},\"grid_h\":{},\"contour\":[",
             def.id,
             def.name,
             self.phase.as_str(),
@@ -300,6 +401,10 @@ impl IslandGame {
             self.has_valid_island,
             self.current_score,
             self.high_score(),
+            self.best_angle_deg,
+            self.base_angle_deg,
+            self.best_scale,
+            self.rotation_mode.as_str(),
             self.phase.show_diff_overlay(),
             MASK_W,
             MASK_H,
@@ -322,13 +427,150 @@ impl IslandGame {
     }
 }
 
+fn normalize_angle_deg(mut deg: f32) -> f32 {
+    deg %= 360.0;
+    if deg > 180.0 {
+        deg -= 360.0;
+    } else if deg <= -180.0 {
+        deg += 360.0;
+    }
+    deg
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_dice_at_angle(
+    active_land: &[bool],
+    ref_bits: &[u8],
+    ref_cx: f32,
+    ref_cy: f32,
+    target_cx: f32,
+    target_cy: f32,
+    scale: f32,
+    angle_deg: f32,
+    stride: usize,
+) -> f32 {
+    let rad = angle_deg.to_radians();
+    let cos_a = rad.cos();
+    let sin_a = rad.sin();
+    let inv_scale = 1.0 / scale;
+
+    let mut inter = 0usize;
+    let mut land_cnt = 0usize;
+    let mut ref_cnt = 0usize;
+
+    let mut y = 0;
+    while y < MASK_H {
+        let dy = (y as f32 - target_cy) * inv_scale;
+        let row = y * MASK_W;
+        let mut x = 0;
+        while x < MASK_W {
+            let is_sand = active_land[row + x];
+            let dx = (x as f32 - target_cx) * inv_scale;
+            let rx = (ref_cx + dx * cos_a + dy * sin_a).round() as i32;
+            let ry = (ref_cy - dx * sin_a + dy * cos_a).round() as i32;
+            let is_ref = if rx >= 0 && rx < MASK_W as i32 && ry >= 0 && ry < MASK_H as i32 {
+                bit_at(ref_bits, rx as usize, ry as usize)
+            } else {
+                false
+            };
+
+            if is_sand {
+                land_cnt += 1;
+            }
+            if is_ref {
+                ref_cnt += 1;
+            }
+            if is_sand && is_ref {
+                inter += 1;
+            }
+            x += stride;
+        }
+        y += stride;
+    }
+
+    if land_cnt + ref_cnt == 0 {
+        0.0
+    } else {
+        (2.0 * inter as f32) / (land_cnt + ref_cnt) as f32
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn find_best_rotation_angle(
+    active_land: &[bool],
+    ref_bits: &[u8],
+    ref_cx: f32,
+    ref_cy: f32,
+    target_cx: f32,
+    target_cy: f32,
+    scale: f32,
+    mode: IslandRotationMode,
+    base_angle_deg: f32,
+) -> f32 {
+    let (min_off, max_off) = match mode {
+        IslandRotationMode::Fixed => return base_angle_deg,
+        IslandRotationMode::Auto45 => (-45i32, 45i32),
+        IslandRotationMode::Auto360 => (-180i32, 174i32),
+    };
+
+    // Passe 1 : balayage grossier tous les 6° (sous-échantillonné 2x2 → < 0,25 ms)
+    let mut best_coarse = 0i32;
+    let mut best_dice = -1.0f32;
+    let mut off = min_off;
+    while off <= max_off {
+        let ang = base_angle_deg + off as f32;
+        let d = eval_dice_at_angle(
+            active_land,
+            ref_bits,
+            ref_cx,
+            ref_cy,
+            target_cx,
+            target_cy,
+            scale,
+            ang,
+            2,
+        );
+        if d > best_dice {
+            best_dice = d;
+            best_coarse = off;
+        }
+        off += 6;
+    }
+
+    // Passe 2 : raffinement au degré près autour du meilleur angle (±6°) en pleine résolution
+    let mut best_fine = best_coarse;
+    let mut best_fine_dice = -1.0f32;
+    let lo = (best_coarse - 6).max(if mode == IslandRotationMode::Auto45 { -45 } else { -186 });
+    let hi = (best_coarse + 6).min(if mode == IslandRotationMode::Auto45 { 45 } else { 186 });
+    for o in lo..=hi {
+        let ang = base_angle_deg + o as f32;
+        let d = eval_dice_at_angle(
+            active_land,
+            ref_bits,
+            ref_cx,
+            ref_cy,
+            target_cx,
+            target_cy,
+            scale,
+            ang,
+            1,
+        );
+        if d > best_fine_dice {
+            best_fine_dice = d;
+            best_fine = o;
+        }
+    }
+
+    base_angle_deg + best_fine as f32
+}
+
 #[inline]
 fn bit_at(bits: &[u8], x: usize, y: usize) -> bool {
     let idx = y * MASK_W + x;
     (bits[idx >> 3] & (1 << (idx & 7))) != 0
 }
 
-fn mask_centroid(bits: &[u8]) -> (f32, f32) {
+fn mask_stats(bits: &[u8]) -> (f32, f32, usize) {
     let mut sx = 0.0f32;
     let mut sy = 0.0f32;
     let mut cnt = 0usize;
@@ -342,13 +584,25 @@ fn mask_centroid(bits: &[u8]) -> (f32, f32) {
         }
     }
     if cnt == 0 {
-        (MASK_W as f32 * 0.5, MASK_H as f32 * 0.5)
+        (MASK_W as f32 * 0.5, MASK_H as f32 * 0.5, 0)
     } else {
-        (sx / cnt as f32, sy / cnt as f32)
+        (sx / cnt as f32, sy / cnt as f32, cnt)
     }
 }
 
-fn extract_shifted_contour(bits: &[u8], shift_x: i32, shift_y: i32) -> Vec<[f32; 2]> {
+fn extract_transformed_contour(
+    bits: &[u8],
+    ref_cx: f32,
+    ref_cy: f32,
+    target_cx: f32,
+    target_cy: f32,
+    scale: f32,
+    angle_deg: f32,
+) -> Vec<[f32; 2]> {
+    let rad = angle_deg.to_radians();
+    let cos_a = rad.cos();
+    let sin_a = rad.sin();
+
     let mut pts = Vec::new();
     for y in 0..MASK_H {
         for x in 0..MASK_W {
@@ -364,8 +618,12 @@ fn extract_shifted_contour(bits: &[u8], shift_x: i32, shift_y: i32) -> Vec<[f32;
                 || !bit_at(bits, x, y - 1)
                 || !bit_at(bits, x, y + 1);
             if is_edge {
-                let nx = (x as i32 + shift_x) as f32 / MASK_W as f32;
-                let ny = (y as i32 + shift_y) as f32 / MASK_H as f32;
+                let dx = x as f32 - ref_cx;
+                let dy = y as f32 - ref_cy;
+                let tx = target_cx + scale * (dx * cos_a - dy * sin_a);
+                let ty = target_cy + scale * (dx * sin_a + dy * cos_a);
+                let nx = tx / MASK_W as f32;
+                let ny = ty / MASK_H as f32;
                 if (0.0..=1.0).contains(&nx) && (0.0..=1.0).contains(&ny) {
                     pts.push([nx, ny]);
                 }
@@ -464,17 +722,42 @@ fn largest_component(grid: &[bool], w: usize, h: usize) -> (Vec<bool>, usize, f3
 mod tests {
     use super::*;
 
-    #[test]
-    fn perfect_australia_island_scores_near_100() {
-        let aus = &ISLANDS[0];
+    fn make_transformed_island_elev(
+        bits: &[u8],
+        angle_deg: f32,
+        scale: f32,
+        shift_x: f32,
+        shift_y: f32,
+    ) -> Vec<f32> {
+        let (rcx, rcy, _) = mask_stats(bits);
+        let tcx = rcx + shift_x;
+        let tcy = rcy + shift_y;
+        let rad = angle_deg.to_radians();
+        let cos_a = rad.cos();
+        let sin_a = rad.sin();
+        let inv_s = 1.0 / scale;
+
         let mut elev = vec![-50.0f32; MASK_W * MASK_H];
         for y in 0..MASK_H {
+            let dy = (y as f32 - tcy) * inv_s;
             for x in 0..MASK_W {
-                if bit_at(&aus.bits, x, y) {
-                    elev[y * MASK_W + x] = 80.0;
+                let dx = (x as f32 - tcx) * inv_s;
+                let rx = (rcx + dx * cos_a + dy * sin_a).round() as i32;
+                let ry = (rcy - dx * sin_a + dy * cos_a).round() as i32;
+                if rx >= 0 && rx < MASK_W as i32 && ry >= 0 && ry < MASK_H as i32 {
+                    if bit_at(bits, rx as usize, ry as usize) {
+                        elev[y * MASK_W + x] = 80.0;
+                    }
                 }
             }
         }
+        elev
+    }
+
+    #[test]
+    fn perfect_australia_island_scores_near_100() {
+        let aus = &ISLANDS[0];
+        let elev = make_transformed_island_elev(&aus.bits, 0.0, 1.0, 0.0, 0.0);
         let tv = TerrainView {
             width: MASK_W,
             height: MASK_H,
@@ -488,5 +771,66 @@ mod tests {
         game.step(0.25, &tv);
         assert!(game.has_valid_island);
         assert!(game.current_score > 95.0, "score={}", game.current_score);
+        assert!(game.best_angle_deg.abs() <= 2.0, "angle={}", game.best_angle_deg);
+    }
+
+    #[test]
+    fn rotated_and_scaled_australia_recovers_angle_and_scores_high() {
+        let aus = &ISLANDS[0];
+        let elev = make_transformed_island_elev(&aus.bits, 28.0, 0.82, 4.0, -3.0);
+        let tv = TerrainView {
+            width: MASK_W,
+            height: MASK_H,
+            roi_x: 0,
+            roi_y: 0,
+            roi_w: MASK_W,
+            roi_h: MASK_H,
+            elev_mm: &elev,
+        };
+        let mut game = IslandGame::start(Some("australia"), true, HashMap::new(), 1);
+        game.step(0.25, &tv);
+        assert!(game.has_valid_island);
+        assert!(
+            game.current_score > 90.0,
+            "score={} angle={} scale={}",
+            game.current_score,
+            game.best_angle_deg,
+            game.best_scale
+        );
+        assert!(
+            (game.best_angle_deg - 28.0).abs() <= 3.0,
+            "expected ~28 deg, got {}",
+            game.best_angle_deg
+        );
+    }
+
+    #[test]
+    fn full_360_rotation_finds_upside_down_island() {
+        let aus = &ISLANDS[0];
+        let elev = make_transformed_island_elev(&aus.bits, 145.0, 0.90, 0.0, 0.0);
+        let tv = TerrainView {
+            width: MASK_W,
+            height: MASK_H,
+            roi_x: 0,
+            roi_y: 0,
+            roi_w: MASK_W,
+            roi_h: MASK_H,
+            elev_mm: &elev,
+        };
+        let mut game = IslandGame::start(Some("australia"), true, HashMap::new(), 1);
+        game.set_rotation_mode(IslandRotationMode::Auto360);
+        game.step(0.25, &tv);
+        assert!(game.has_valid_island);
+        assert!(
+            game.current_score > 90.0,
+            "score={} angle={}",
+            game.current_score,
+            game.best_angle_deg
+        );
+        assert!(
+            (game.best_angle_deg - 145.0).abs() <= 3.0,
+            "expected ~145 deg, got {}",
+            game.best_angle_deg
+        );
     }
 }

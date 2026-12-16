@@ -6,7 +6,7 @@ mod ffi;
 pub mod stream;
 
 pub use error::KinectError;
-pub use stream::{KinectStream, StreamSnapshot, StreamStatus};
+pub use stream::{KinectMotorHandle, KinectStream, StreamSnapshot, StreamStatus};
 
 /// Largeur standard des flux VGA de la Kinect Xbox 360.
 pub const KINECT_WIDTH: u32 = 640;
@@ -354,6 +354,22 @@ impl KinectDevice {
         if rc < 0 {
             return Err(KinectError::StreamError {
                 operation: "freenect_set_led",
+                code: rc,
+            });
+        }
+        Ok(())
+    }
+
+    /// Règle l'angle d'inclinaison du moteur de la caméra Kinect (`-27°` à `+27°`).
+    pub fn set_tilt_degs(&mut self, angle_deg: f64) -> Result<(), KinectError> {
+        if !self.motor_enabled {
+            return Ok(());
+        }
+        let clamped = angle_deg.clamp(-27.0, 27.0);
+        let rc = unsafe { ffi::freenect_set_tilt_degs(self.dev, clamped) };
+        if rc < 0 {
+            return Err(KinectError::StreamError {
+                operation: "freenect_set_tilt_degs",
                 code: rc,
             });
         }

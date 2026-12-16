@@ -1,13 +1,15 @@
-//! Module des jeux et addons pédagogiques de Magic Sand v2 (Phase 3).
+//! Module des jeux, thèmes vivants et addons pédagogiques de Magic Sand v2.
 //!
 //! - Jeu 1 : *Les Animaux et leurs Mamans* (`BoidMode::Mothers`)
 //! - Jeu 2 : *Les Animaux du bac — 2 Joueurs* (`BoidMode::TwoPlayers`)
-//! - Jeu 3 : *Façonne une Île* (`IslandGame`, 9 îles officielles de `Magic-Sand-old`)
-//! - Addon : *Pluie & Écoulement d'eau* (`WaterSim`)
+//! - Jeu 3 : *Façonne une Île* (`IslandGame`, 9 îles officielles + rotation & échelle auto)
+//! - Thème : *Monde Vivant* (`LivingWorldSim` : forêts, villages, routes/ponts, voitures & bateaux)
+//! - Addon : *Pluie & Rivières* (`WaterSim` : Shallow-Water léger, écume, sources, nuage sous la main)
 
 pub mod boids;
 pub mod island;
 pub mod islands_data;
+pub mod living_world;
 pub mod water;
 
 use std::collections::HashMap;
@@ -15,8 +17,9 @@ use std::fs;
 use std::path::Path;
 
 pub use boids::{BoidGame, BoidMode, TerrainView};
-pub use island::{IslandGame, IslandPhase};
+pub use island::{IslandGame, IslandPhase, IslandRotationMode};
 pub use islands_data::ISLANDS;
+pub use living_world::LivingWorldSim;
 pub use water::{WaterSim, WATER_H, WATER_W};
 
 /// Jeu actuellement actif sur le bac à sable.
@@ -26,10 +29,12 @@ pub enum ActiveGame {
     Island(IslandGame),
 }
 
-/// Coordinateur central des 3 jeux + addon Pluie/Eau + persistance des records d'îles.
+/// Coordinateur central des 3 jeux + Monde Vivant + addon Pluie/Eau + persistance des records d'îles.
 pub struct GameEngine {
     pub active: ActiveGame,
     pub water: WaterSim,
+    pub living_world: LivingWorldSim,
+    pub living_world_active: bool,
     pub island_high_scores: HashMap<String, f32>,
     seed_counter: u32,
 }
@@ -45,6 +50,8 @@ impl GameEngine {
         Self {
             active: ActiveGame::None,
             water: WaterSim::new(),
+            living_world: LivingWorldSim::new(),
+            living_world_active: false,
             island_high_scores: HashMap::new(),
             seed_counter: 1337,
         }
@@ -109,8 +116,18 @@ impl GameEngine {
         self.active = ActiveGame::Island(IslandGame::start(island_id, free_practice, scores, seed));
     }
 
-    pub fn step(&mut self, dt: f32, terrain: &TerrainView<'_>) {
-        self.water.step(dt, terrain);
+    pub fn step(
+        &mut self,
+        dt: f32,
+        terrain: &TerrainView<'_>,
+        enable_living_world: bool,
+        allow_hand_detect: bool,
+    ) {
+        self.water.step(dt, terrain, allow_hand_detect);
+        self.living_world_active = enable_living_world && matches!(self.active, ActiveGame::None);
+        if self.living_world_active {
+            self.living_world.step(dt, terrain, &self.water);
+        }
         match &mut self.active {
             ActiveGame::None => {}
             ActiveGame::Boids(b) => b.step(dt, terrain),
@@ -145,16 +162,20 @@ impl GameEngine {
         s
     }
 
-    /// Message JSON temps réel envoyé à ~20-30 Hz aux clients pour dessiner les animaux / îles / HUD.
+    /// Message JSON temps réel envoyé aux clients pour dessiner les animaux / îles / Monde Vivant / nuages.
     pub fn frame_json(&self) -> String {
-        let water_json = format!(
-            "{{\"enabled\":{},\"rain\":{},\"hand_rain\":{}}}",
-            self.water.enabled, self.water.rain_continuous, self.water.hand_rain
-        );
+        let water_json = self.water.json_state();
         match &self.active {
-            ActiveGame::None => format!(
-                "{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json}}}"
-            ),
+            ActiveGame::None => {
+                if self.living_world_active {
+                    format!(
+                        "{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json},\"living_world\":{}}}",
+                        self.living_world.to_json()
+                    )
+                } else {
+                    format!("{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json}}}")
+                }
+            }
             ActiveGame::Boids(b) => format!(
                 "{{\"type\":\"game\",\"kind\":\"{}\",\"water\":{water_json},\"boids\":{}}}",
                 self.active_kind(),

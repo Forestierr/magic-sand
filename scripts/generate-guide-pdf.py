@@ -578,7 +578,7 @@ def page_3(ctx):
         ("Sable naturel", [(0.05, 0.35, 0.65), (0.35, 0.72, 0.88), (0.88, 0.80, 0.55), (0.76, 0.64, 0.42), (0.95, 0.92, 0.84)]),
         ("Volcan & Lave", [(0.12, 0.03, 0.04), (0.85, 0.22, 0.05), (1.00, 0.68, 0.10), (0.28, 0.24, 0.24), (0.78, 0.74, 0.72)]),
         ("Banquise", [(0.02, 0.10, 0.30), (0.08, 0.35, 0.65), (0.25, 0.68, 0.85), (0.78, 0.93, 0.98), (0.98, 0.99, 1.00)]),
-        ("Planète Mars", [(0.20, 0.08, 0.06), (0.48, 0.18, 0.10), (0.72, 0.34, 0.18), (0.88, 0.60, 0.38), (0.96, 0.84, 0.68)]),
+        ("Monde Vivant", [(0.06, 0.25, 0.52), (0.89, 0.81, 0.59), (0.42, 0.64, 0.29), (0.22, 0.45, 0.20), (0.92, 0.94, 0.97)]),
     ]
     tw = (CONTENT_W - 24 - 4 * 8) / 5.0
     for i, (tname, cols) in enumerate(themes):
@@ -619,20 +619,19 @@ def page_3(ctx):
             C_AMBER_SOFT,
         ),
         (
-            "Jeu 3 — Façonne une Île  (9 îles du monde)",
+            "Jeu 3 — Façonne une Île  (9 îles, rotation auto & ↻ 90°)",
             "Les élèves choisissent une île (<b>Australie, Groenland, Islande, Madagascar, Sicile, Crète, Royaume-Uni, Bornholm, Ærø</b>) "
-            "et la sculptent dans le sable en suivant son <b>contour lumineux</b>. Le logiciel calcule un <b>score en %</b> et affiche où corriger "
+            "et la sculptent selon son <b>contour lumineux</b> (<b>rotation auto ±45° / 360°</b> et taille adaptative). Score en % et zones à corriger "
             "(<b>vert</b> = parfait, <b>rouge</b> = creuser, <b>jaune</b> = ajouter). Disponible en <b>Mode chronométré</b> ou <b>Mode libre</b>.\n"
             "<i>Idée classe :</i> géographie ludique et repérage spatial en cycle 3 / collège.",
             C_GREEN,
             C_GREEN_SOFT,
         ),
         (
-            "Addon — Pluie & Écoulement d'eau  (cumulable avec la topographie)",
-            "Activez <b>« Activer l'écoulement d'eau »</b> pour faire couler de vraies rivières virtuelles le long des pentes ! "
-            "Cliquez sur <b>Averse</b>, activez la <b>Pluie continue</b>, ou placez simplement <b>votre main ouverte au-dessus d'une montagne</b> : "
-            "un nuage virtuel fait pleuvoir sous votre main !\n"
-            "<i>Idée classe :</i> observer le cycle de l'eau, les bassins versants, les lacs et l'effet d'un barrage construit par les élèves.",
+            "Addon — Pluie & Rivières  (cumulable avec Monde Vivant et tous les thèmes)",
+            "Activez l'écoulement d'eau pour faire vivre le <b>cycle de l'eau</b> : <b>Nuages mobiles</b> (évaporation sur la mer → pluie sur les reliefs), "
+            "<b>Nuage sous la main</b> (main tenue à 15–30 cm du sable), <b>Sources de montagne</b>, <b>Averse</b> et <b>Crue progressive</b> depuis les sommets.\n"
+            "<i>Idée classe :</i> observer bassins versants, rivières, lacs et barrages. Le thème <b>Monde Vivant</b> ajoute villages, routes, trafic et bateaux !",
             C_BLUE_DARK,
             C_CARD,
         ),
@@ -676,8 +675,12 @@ def page_4(ctx):
             "Évitez la <b>lumière directe du soleil</b> sur le sable (fermez le rideau si besoin) et vérifiez que la Kinect est à au moins <b>65 cm</b> au-dessus du sable.",
         ),
         (
+            "La caméra Kinect vise trop haut\nou pas bien centrée sur le bac",
+            "Ouvrez <b>Réglages avancés → Moteur caméra Kinect</b> pour ajuster l'inclinaison motorisée (<b>-27° à +27°</b>) directement depuis le tableau de bord.",
+        ),
+        (
             "La main d'un élève fait apparaître\nune montagne blanche",
-            "Dans <b>Réglages avancés</b>, augmentez légèrement le <b>Plafond de détection</b> (ou refaites l'étape 3 « Sol plat » qui le règle automatiquement).",
+            "Dans <b>Réglages avancés</b>, ajustez le <b>Plafond de détection</b> (ou refaites l'étape 3 « Sol plat »). Activez <i>Nuage sous la main</i> pour transformer les mains en pluie !",
         ),
         (
             "macOS bloque l'application\n(installée via .dmg)",

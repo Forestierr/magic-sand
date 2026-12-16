@@ -156,17 +156,24 @@ pub fn builtin_colormaps(assets_dir: Option<&Path>) -> Vec<ColorMap> {
         ],
     });
 
-    // 5. Thème Mars / Désert
+    // 5. Thème Monde Vivant (océan, plage, plaines, forêts, roche, sommets enneigés + villages/routes/trafic)
     maps.push(ColorMap {
-        id: "mars".to_string(),
-        name: "Planète Mars".to_string(),
+        id: "living_world".to_string(),
+        name: "Monde Vivant".to_string(),
         stops: vec![
-            ColorStop { height_mm: -200.0, rgb: [38, 16, 14] },
-            ColorStop { height_mm: -40.0, rgb: [92, 34, 22] },
-            ColorStop { height_mm: 0.0, rgb: [152, 64, 34] },
-            ColorStop { height_mm: 55.0, rgb: [196, 102, 54] },
-            ColorStop { height_mm: 120.0, rgb: [224, 154, 96] },
-            ColorStop { height_mm: 200.0, rgb: [245, 212, 174] },
+            ColorStop { height_mm: -200.0, rgb: [10, 42, 92] },
+            ColorStop { height_mm: -75.0, rgb: [18, 86, 148] },
+            ColorStop { height_mm: -14.0, rgb: [42, 158, 186] },
+            ColorStop { height_mm: -1.5, rgb: [165, 222, 232] },
+            ColorStop { height_mm: 0.0, rgb: [226, 206, 150] },
+            ColorStop { height_mm: 9.0, rgb: [176, 188, 108] },
+            ColorStop { height_mm: 24.0, rgb: [106, 162, 74] },
+            ColorStop { height_mm: 58.0, rgb: [56, 114, 52] },
+            ColorStop { height_mm: 96.0, rgb: [78, 102, 62] },
+            ColorStop { height_mm: 128.0, rgb: [122, 118, 110] },
+            ColorStop { height_mm: 162.0, rgb: [168, 164, 160] },
+            ColorStop { height_mm: 185.0, rgb: [232, 238, 246] },
+            ColorStop { height_mm: 220.0, rgb: [255, 255, 255] },
         ],
     });
 

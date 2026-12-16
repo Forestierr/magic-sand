@@ -115,6 +115,7 @@ pub struct AppSettings {
     pub base_plane: BasePlane,
     pub quad: QuadCorners,
     pub filter: FilterConfig,
+    pub kinect_tilt_deg: f32,
 }
 
 impl Default for AppSettings {
@@ -134,6 +135,7 @@ impl Default for AppSettings {
             base_plane: BasePlane::default(),
             quad: QuadCorners::default(),
             filter: FilterConfig::default(),
+            kinect_tilt_deg: 0.0,
         }
     }
 }
@@ -148,6 +150,10 @@ impl AppSettings {
         // Ne jamais redémarrer bloqué sur une cible de calibration temporaire.
         if s.projector_mode.is_auto_calib() {
             s.projector_mode = ProjectorMode::Topo;
+        }
+        // Migration de l'ancien thème "mars" vers "living_world"
+        if s.colormap_id == "mars" {
+            s.colormap_id = "living_world".to_string();
         }
         s
     }
@@ -201,7 +207,8 @@ impl AppSettings {
   \"inpaint_outliers\": {},\n\
   \"full_frame_filtering\": {},\n\
   \"ceiling_depth_mm\": {:.1},\n\
-  \"hysteresis_mm\": {:.2}\n\
+  \"hysteresis_mm\": {:.2},\n\
+  \"kinect_tilt_deg\": {:.1}\n\
 }}\n",
             self.source_mode.as_str(),
             self.projector_mode.as_str(),
@@ -238,6 +245,7 @@ impl AppSettings {
             self.filter.full_frame_filtering,
             self.filter.ceiling_depth_mm,
             self.filter.hysteresis_mm,
+            self.kinect_tilt_deg,
         )
     }
 
@@ -361,6 +369,9 @@ impl AppSettings {
         if let Some(v) = json_f32(json, "hysteresis_mm") {
             self.filter.hysteresis_mm = v.clamp(0.0, 10.0);
         }
+        if let Some(v) = json_f32(json, "kinect_tilt_deg") {
+            self.kinect_tilt_deg = v.clamp(-27.0, 27.0);
+        }
     }
 }
 
@@ -371,6 +382,7 @@ pub fn build_state_message(
     colormaps: &[ColorMap],
     kinect_status: &str,
     kinect_connected: bool,
+    kinect_motor: bool,
     kinect_fps: f32,
     using_virtual: bool,
     projector_clients: usize,
@@ -435,9 +447,10 @@ pub fn build_state_message(
     let islands_json = sand_core::GameEngine::islands_catalog_json();
 
     format!(
-        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"projector_clients\":{},\"auto_calib_status\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"islands\":{},\"lut\":{}}}",
+        "{{\"type\":\"state\",\"kinect_status\":\"{}\",\"kinect_connected\":{},\"kinect_motor\":{},\"kinect_fps\":{:.1},\"using_virtual\":{},\"projector_clients\":{},\"auto_calib_status\":{},\"notice\":{},\"settings\":{},\"colormaps\":{},\"islands\":{},\"lut\":{}}}",
         escape_json(kinect_status),
         kinect_connected,
+        kinect_motor,
         kinect_fps,
         using_virtual,
         projector_clients,

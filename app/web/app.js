@@ -95,7 +95,7 @@ function connectWs() {
         } else if (pktType === 2 && currentView === "rgb") {
             drawRgbPreview(w, h, buf.subarray(5));
         } else if (pktType === 3) {
-            gameOverlay.updateWaterBytes(w, h, buf.subarray(5));
+            renderer.updateWaterRG8(w, h, buf.subarray(5));
         }
     };
 
@@ -195,6 +195,18 @@ function handleStateUpdate(state) {
     setInputVal("rngAvgSlots", s.num_averaging_slots);
     document.getElementById("valAvgSlots").textContent = `${s.num_averaging_slots}`;
 
+    const tiltDeg = Math.round(typeof s.kinect_tilt_deg === "number" ? s.kinect_tilt_deg : 0);
+    setInputVal("rngKinectTilt", tiltDeg);
+    document.getElementById("valKinectTilt").textContent = `${tiltDeg > 0 ? "+" : ""}${tiltDeg}°`;
+    const motorEl = document.getElementById("txtMotorStatus");
+    if (motorEl) {
+        motorEl.textContent = state.kinect_motor
+            ? "(actif)"
+            : state.kinect_connected
+            ? "(sans moteur)"
+            : "(Kinect non connectée)";
+    }
+
     setInputVal("rngCeiling", s.ceiling_depth_mm);
     document.getElementById("valCeiling").textContent = `${Math.round(s.ceiling_depth_mm)} mm`;
 
@@ -235,6 +247,10 @@ function handleGameUpdate(msg) {
         document.getElementById("chkWaterEnabled").checked = !!msg.water.enabled;
         document.getElementById("chkWaterRain").checked = !!msg.water.rain;
         document.getElementById("chkWaterHand").checked = !!msg.water.hand_rain;
+        document.getElementById("chkWaterSprings").checked = !!msg.water.springs_enabled;
+        if (!msg.water.enabled) {
+            renderer.clearWater();
+        }
     }
     if (msg.kind && msg.kind !== "none" && gameUiTab !== msg.kind) {
         selectGameTab(msg.kind);
@@ -613,6 +629,41 @@ document.getElementById("chkHillshade").onchange = (e) => {
     updateSettings({ hillshade: e.target.checked });
 };
 
+let tiltTimer = null;
+function sendKinectTilt(deg, immediate = false) {
+    const clamped = Math.max(-27, Math.min(27, Math.round(deg)));
+    document.getElementById("rngKinectTilt").value = String(clamped);
+    document.getElementById("valKinectTilt").textContent = `${clamped > 0 ? "+" : ""}${clamped}°`;
+    clearTimeout(tiltTimer);
+    if (immediate) {
+        sendCmd({ cmd: "set_kinect_tilt", angle_deg: clamped });
+    } else {
+        tiltTimer = setTimeout(() => {
+            sendCmd({ cmd: "set_kinect_tilt", angle_deg: clamped });
+        }, 160);
+    }
+}
+
+document.getElementById("rngKinectTilt").oninput = (e) => {
+    sendKinectTilt(parseFloat(e.target.value), false);
+};
+document.getElementById("rngKinectTilt").onchange = (e) => {
+    sendKinectTilt(parseFloat(e.target.value), true);
+};
+document.getElementById("btnTiltDown5").onclick = () => {
+    sendKinectTilt(parseFloat(document.getElementById("rngKinectTilt").value) - 5, true);
+};
+document.getElementById("btnTiltDown1").onclick = () => {
+    sendKinectTilt(parseFloat(document.getElementById("rngKinectTilt").value) - 1, true);
+};
+document.getElementById("btnTiltZero").onclick = () => sendKinectTilt(0, true);
+document.getElementById("btnTiltUp1").onclick = () => {
+    sendKinectTilt(parseFloat(document.getElementById("rngKinectTilt").value) + 1, true);
+};
+document.getElementById("btnTiltUp5").onclick = () => {
+    sendKinectTilt(parseFloat(document.getElementById("rngKinectTilt").value) + 5, true);
+};
+
 document.getElementById("rngAvgSlots").oninput = (e) => {
     const v = parseInt(e.target.value, 10);
     document.getElementById("valAvgSlots").textContent = `${v}`;
@@ -677,20 +728,29 @@ document.getElementById("btnLaunch2P").onclick = () => {
 document.getElementById("btnGameIsland").onclick = () => {
     selectGameTab("island");
     const id = document.getElementById("selIsland").value || "random";
-    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true });
+    const rotation_mode = document.getElementById("selIslandRotMode").value || "auto_45";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true, rotation_mode });
 };
 document.getElementById("selIsland").onchange = (e) => {
     if (e.target.value !== "random") {
         sendCmd({ cmd: "game_island_select", island_id: e.target.value });
     }
 };
+document.getElementById("selIslandRotMode").onchange = (e) => {
+    sendCmd({ cmd: "game_island_rotation_mode", mode: e.target.value });
+};
+document.getElementById("btnIslandRot90").onclick = () => {
+    sendCmd({ cmd: "game_island_rotate_90" });
+};
 document.getElementById("btnIslandTimed").onclick = () => {
     const id = document.getElementById("selIsland").value || "random";
-    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: false });
+    const rotation_mode = document.getElementById("selIslandRotMode").value || "auto_45";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: false, rotation_mode });
 };
 document.getElementById("btnIslandFree").onclick = () => {
     const id = document.getElementById("selIsland").value || "random";
-    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true });
+    const rotation_mode = document.getElementById("selIslandRotMode").value || "auto_45";
+    sendCmd({ cmd: "game_start_island", island_id: id, free_practice: true, rotation_mode });
 };
 document.getElementById("btnIslandNext").onclick = () => {
     sendCmd({ cmd: "game_island_next" });
@@ -706,8 +766,14 @@ document.getElementById("chkWaterRain").onchange = (e) => {
 document.getElementById("chkWaterHand").onchange = (e) => {
     sendCmd({ cmd: "water_toggle", hand_rain: e.target.checked });
 };
+document.getElementById("chkWaterSprings").onchange = (e) => {
+    sendCmd({ cmd: "water_toggle", springs: e.target.checked });
+};
 document.getElementById("btnRainstorm").onclick = () => {
     sendCmd({ cmd: "water_rainstorm" });
+};
+document.getElementById("btnFlood").onclick = () => {
+    sendCmd({ cmd: "water_flood" });
 };
 document.getElementById("btnWaterClear").onclick = () => {
     sendCmd({ cmd: "water_clear" });

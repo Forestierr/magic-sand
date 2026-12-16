@@ -37,17 +37,17 @@ curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.
 ## Fonctionnalités
 
 - **Application desktop native (macOS / Windows / Linux)** : plus besoin de navigateur ! Une fenêtre native pour le **Tableau de bord** et une seconde fenêtre native pour le **Projecteur** qui s'ouvre **automatiquement en plein écran sur le vidéoprojecteur** dès qu'un 2ᵉ écran est détecté. Fermer la fenêtre (`⌘Q`) arrête tout proprement.
-- **Topographie temps réel (60 FPS WebGL2)** : rendu fluide avec courbes de niveau majeures/mineures, relief ombré 3D et 5 thèmes visuels (*Topographie Magic-Sand*, *Sable naturel*, *Volcan & Lave*, *Banquise & Océan*, *Planète Mars*).
+- **Topographie temps réel (60 FPS WebGL2)** : rendu fluide avec courbes de niveau majeures/mineures, relief ombré 3D et 5 thèmes visuels (*Topographie Magic-Sand*, *Sable naturel*, *Volcan & Lave*, *Banquise & Océan*, et **Monde Vivant** avec forêts diversifiées, villages côtiers/alpins, ports, champs, moulins, routes courbes avec ponts, trafic routier, voiliers et oiseaux).
 - **Pensé pour la salle de classe** :
   - **Binaire 100 % autonome** embarquant l'interface web, les palettes XML et les cartes d'îles.
-  - **Tableau de bord à 3 voyants** (Kinect / Projecteur / Calibration), bouton **Pause (écran noir)**, curseur rapide **Niveau de l'eau**, aide intégrée et **sauvegarde automatique**.
+  - **Tableau de bord à 3 voyants** (Kinect / Projecteur / Calibration), bouton **Pause (écran noir)**, curseur rapide **Niveau de l'eau**, **contrôle motorisé de l'inclinaison de la Kinect** (`-27°` à `+27°`, sauvegardé), aide intégrée et **sauvegarde automatique**.
   - **Assistant de calibration guidé en 4 étapes** en français : écran blanc, tracé de la zone du bac, mesure du sol plat (plan de base + plafond anti-mains), et alignement projecteur (**calibration automatique par 4 cibles lumineuses** ou **4 poignées jaunes** avec homographie projective exacte).
   - **Mode Bac virtuel intégré** : pour tester, préparer ou démontrer l'application sans Kinect branchée.
-- **Les 3 jeux éducatifs de `Magic-Sand` + Addon Pluie** :
+- **Les 3 jeux éducatifs de `Magic-Sand` + Addon Pluie & Rivières** :
   - 🐟 **Les Animaux et leurs Mamans** *(touche `M`)* : creuser des rivières et bâtir des ponts de sable pour réunir les poissons et les lapins avec leurs mamans.
   - 🦈 **Les Animaux du bac — 2 Joueurs** *(touches `1` à `4`)* : bac partagé en deux camps, 4 niveaux de difficulté, bancs de poissons, requins chasseurs, lapins, scores *Nourriture + Peaux* et chronomètre.
-  - 🏝️ **Façonne une Île** : 9 îles officielles (*Australie, Groenland, Islande, Madagascar, Sicile, Crète, Royaume-Uni, Bornholm, Ærø*), contour projeté sur le sable, carte d'écart (vert/rouge/jaune), score DICE en direct et records sauvegardés.
-  - 🌧️ **Addon Pluie & Rivières** : simulation d'écoulement d'eau en temps réel (rivières, lacs, barrages), *Averse*, pluie continue et **nuage sous la main**.
+  - 🏝️ **Façonne une Île** : 9 îles officielles (*Australie, Groenland, Islande, Madagascar, Sicile, Crète, Royaume-Uni, Bornholm, Ærø*), **rotation automatique (±45°, 360° ou fixe)**, bouton `↻ 90°`, mise à l'échelle automatique par surface, contour projeté sur le sable, carte d'écart (vert/rouge/jaune), score DICE en direct et records sauvegardés.
+  - 🌧️ **Addon Pluie & Rivières** : simulation d'écoulement d'eau temps réel ultra-légère (rivières, lacs, barrages), **nuages météo mobiles** (évaporation sur la mer → pluie sur les reliefs), **nuage sous la main** (`13..38 cm`), **sources de montagne** permanentes, *Averse* ciblée et **Crue progressive** depuis les sommets.
 
 ---
 

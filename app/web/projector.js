@@ -34,6 +34,9 @@ function connectWs() {
                 calibHelp.style.display = isGrid ? "block" : "none";
             } else if (msg.type === "game") {
                 gameOverlay.setGameState(msg);
+                if (!msg.water || !msg.water.enabled) {
+                    renderer.clearWater();
+                }
             }
             return;
         }
@@ -46,7 +49,7 @@ function connectWs() {
             const i16 = new Int16Array(ev.data.slice(5));
             renderer.updateElevationFromI16(w, h, i16);
         } else if (pktType === 3) {
-            gameOverlay.updateWaterBytes(w, h, buf.subarray(5));
+            renderer.updateWaterRG8(w, h, buf.subarray(5));
         }
     };
 
