@@ -141,18 +141,19 @@ fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
         b.swap(col, pivot);
 
         let diag = a[col][col];
-        for j in col..3 {
-            a[col][j] /= diag;
+        for cell in a[col].iter_mut().skip(col) {
+            *cell /= diag;
         }
         b[col] /= diag;
 
+        let pivot_row = a[col];
         for row in 0..3 {
             if row == col {
                 continue;
             }
             let factor = a[row][col];
-            for j in col..3 {
-                a[row][j] -= factor * a[col][j];
+            for (dst, &src) in a[row].iter_mut().zip(pivot_row.iter()).skip(col) {
+                *dst -= factor * src;
             }
             b[row] -= factor * b[col];
         }

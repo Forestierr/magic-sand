@@ -7,6 +7,8 @@
 //! - Encodage non-linéaire (`sqrt`) pour rendre les ruisseaux fins nettement visibles sans inonder toute la carte
 //! - Drainage progressif dans la mer (estuaires propres) et infiltration douce sur les pentes sèches
 
+use crate::aruco::{MarkerRole, TrackedMarker};
+
 use super::boids::TerrainView;
 
 pub const WATER_W: usize = 120;
@@ -28,6 +30,7 @@ pub struct WaterSim {
     pub rain_continuous: bool, // Active les nuages météo mobiles avec précipitations
     pub hand_rain: bool,
     pub mountain_springs: bool,
+    pub wind_angle_rad: Option<f32>, // Direction du vent pilotée par la girouette ArUco (ID 11)
     pub weather_clouds: Vec<WeatherCloud>,
     pub hand_clouds: Vec<[f32; 2]>,
     pub springs: Vec<[f32; 2]>,
@@ -56,6 +59,7 @@ impl WaterSim {
             rain_continuous: false,
             hand_rain: true,
             mountain_springs: false,
+            wind_angle_rad: None,
             weather_clouds: Vec::new(),
             hand_clouds: Vec::new(),
             springs: Vec::new(),
@@ -168,7 +172,26 @@ impl WaterSim {
 
     /// Avance la simulation d'écoulement et les nuages mobiles (< 0,35 ms/frame).
     /// `allow_hand_detect` doit être `false` en mode bac virtuel pour éviter que les sommets soient pris pour des mains.
-    pub fn step(&mut self, dt: f32, terrain: &TerrainView<'_>, allow_hand_detect: bool) {
+    /// Consomme génériquement les marqueurs ArUco `WaterSpring` (8..=9), `RainCloud` (10) et `WindVane` (11).
+    pub fn step(
+        &mut self,
+        dt: f32,
+        terrain: &TerrainView<'_>,
+        allow_hand_detect: bool,
+        markers: &[TrackedMarker],
+    ) {
+        self.wind_angle_rad = markers
+            .iter()
+            .find(|m| m.role == MarkerRole::WindVane)
+            .map(|m| m.angle_rad);
+
+        let has_water_token = markers
+            .iter()
+            .any(|m| matches!(m.role, MarkerRole::WaterSpring | MarkerRole::RainCloud));
+        if has_water_token && !self.enabled {
+            self.enabled = true;
+        }
+
         if !self.enabled {
             self.hand_clouds.clear();
             self.springs.clear();
@@ -235,6 +258,19 @@ impl WaterSim {
         let hand_positions = self.hand_clouds.clone();
         for [hx, hy] in &hand_positions {
             self.add_rain_at(*hx, *hy, 0.075, 28.0 * dt);
+        }
+
+        // 1b. Pions ArUco d'eau : Sources (IDs 8..=9) et Nuage fixe (ID 10)
+        for m in markers {
+            match m.role {
+                MarkerRole::WaterSpring => {
+                    self.add_rain_at(m.nx, m.ny, 0.045, 26.0 * dt);
+                }
+                MarkerRole::RainCloud => {
+                    self.add_rain_at(m.nx, m.ny, 0.075, 24.0 * dt);
+                }
+                _ => {}
+            }
         }
 
         // 2. Nuages météo mobiles (cycle de l'eau : évaporation sur mer → pluie douce sur les reliefs)
@@ -455,21 +491,48 @@ impl WaterSim {
             }
         }
 
+        let wind = self.wind_angle_rad;
         let mut drops: Vec<(f32, f32, f32, f32)> = Vec::new();
         for c in &mut self.weather_clouds {
+            if let Some(ang) = wind {
+                let target_vx = ang.cos() * 0.048;
+                let target_vy = ang.sin() * 0.048;
+                let blend = (2.8 * dt).clamp(0.0, 0.35);
+                c.vx += (target_vx - c.vx) * blend;
+                c.vy += (target_vy - c.vy) * blend;
+            }
             c.x += c.vx * dt;
             c.y += c.vy * dt;
 
-            if c.y < 0.10 {
-                c.y = 0.10;
-                c.vy = c.vy.abs();
-            } else if c.y > 0.90 {
-                c.y = 0.90;
-                c.vy = -c.vy.abs();
-            }
-            if c.x > 1.12 && self.rain_continuous {
-                c.x = -0.10;
-                c.moisture = (c.moisture + 0.55).min(0.95);
+            if wind.is_some() {
+                if self.rain_continuous {
+                    if c.x > 1.12 {
+                        c.x = -0.10;
+                        c.moisture = (c.moisture + 0.50).min(0.95);
+                    } else if c.x < -0.12 {
+                        c.x = 1.10;
+                        c.moisture = (c.moisture + 0.50).min(0.95);
+                    }
+                    if c.y > 1.12 {
+                        c.y = -0.10;
+                        c.moisture = (c.moisture + 0.50).min(0.95);
+                    } else if c.y < -0.12 {
+                        c.y = 1.10;
+                        c.moisture = (c.moisture + 0.50).min(0.95);
+                    }
+                }
+            } else {
+                if c.y < 0.10 {
+                    c.y = 0.10;
+                    c.vy = c.vy.abs();
+                } else if c.y > 0.90 {
+                    c.y = 0.90;
+                    c.vy = -c.vy.abs();
+                }
+                if c.x > 1.12 && self.rain_continuous {
+                    c.x = -0.10;
+                    c.moisture = (c.moisture + 0.55).min(0.95);
+                }
             }
 
             let gx = (c.x.clamp(0.0, 0.999) * WATER_W as f32) as usize;
@@ -591,8 +654,12 @@ impl WaterSim {
     }
 
     pub fn json_state(&self) -> String {
+        let wind_str = match self.wind_angle_rad {
+            Some(a) => format!("{a:.3}"),
+            None => "null".to_string(),
+        };
         let mut out = format!(
-            "{{\"enabled\":{},\"rain\":{},\"hand_rain\":{},\"springs_enabled\":{},\"clouds\":[",
+            "{{\"enabled\":{},\"rain\":{},\"hand_rain\":{},\"springs_enabled\":{},\"wind_angle\":{wind_str},\"clouds\":[",
             self.enabled, self.rain_continuous, self.hand_rain, self.mountain_springs
         );
         for (i, &[x, y]) in self.hand_clouds.iter().enumerate() {
@@ -652,7 +719,7 @@ mod tests {
         sim.enabled = true;
         sim.add_rain_at(0.25, 0.5, 0.06, 40.0);
         for _ in 0..45 {
-            sim.step(0.033, &tv, false);
+            sim.step(0.033, &tv, false, &[]);
         }
         let right_water: f32 = sim.water[45 * WATER_W + 40..45 * WATER_W + 80].iter().sum();
         assert!(right_water > 1.0, "L'eau doit s'écouler vers la droite");
@@ -685,7 +752,7 @@ mod tests {
         sim.rain_continuous = true;
         // Simule 5 secondes (150 frames)
         for _ in 0..150 {
-            sim.step(0.033, &tv, false);
+            sim.step(0.033, &tv, false, &[]);
         }
         let rg = sim.encode_rg8();
         let depths: Vec<u8> = rg.iter().step_by(2).copied().collect();
@@ -729,7 +796,7 @@ mod tests {
         sim.hand_rain = true;
         sim.mountain_springs = true;
         for _ in 0..60 {
-            sim.step(0.033, &tv, true);
+            sim.step(0.033, &tv, true, &[]);
         }
         assert_eq!(sim.hand_clouds.len(), 1, "La main à 165 mm doit déclencher un nuage");
         // Les sources de montagne ne doivent pas se placer sur la main
@@ -757,7 +824,7 @@ mod tests {
             roi_h: WATER_H,
             elev_mm: &low_hand,
         };
-        sim.step(0.033, &low_tv, true);
+        sim.step(0.033, &low_tv, true, &[]);
         assert_eq!(sim.hand_clouds.len(), 1, "La main à 138 mm doit aussi déclencher un nuage");
 
         // Test crue progressive sur vallée dégagée : ne téléporte pas en 0,5 s, avance durablement en 4 s
@@ -778,16 +845,16 @@ mod tests {
         };
         let mut flood_sim = WaterSim::new();
         flood_sim.enabled = true;
-        flood_sim.step(0.033, &valley_tv, false);
+        flood_sim.step(0.033, &valley_tv, false, &[]);
         flood_sim.trigger_flood();
         for _ in 0..15 {
-            flood_sim.step(0.033, &valley_tv, false);
+            flood_sim.step(0.033, &valley_tv, false, &[]);
         }
         let right_at_half_sec: f32 = flood_sim.water[45 * WATER_W + 90..45 * WATER_W + 115].iter().sum();
         assert!(right_at_half_sec < 1.0, "La crue ne doit pas téléporter au bout en 0,5 s");
 
         for _ in 0..105 {
-            flood_sim.step(0.033, &valley_tv, false);
+            flood_sim.step(0.033, &valley_tv, false, &[]);
         }
         let mut mid_band_after_4s = 0.0f32;
         for y in 35..55 {
@@ -798,6 +865,62 @@ mod tests {
         assert!(
             mid_band_after_4s > 60.0,
             "La vague de crue doit avancer durablement dans la vallée (got {mid_band_after_4s})"
+        );
+    }
+
+    #[test]
+    fn aruco_spring_cloud_and_wind_vane_drive_water_sim() {
+        let elev = vec![20.0f32; WATER_W * WATER_H];
+        let tv = TerrainView {
+            width: WATER_W,
+            height: WATER_H,
+            roi_x: 0,
+            roi_y: 0,
+            roi_w: WATER_W,
+            roi_h: WATER_H,
+            elev_mm: &elev,
+        };
+        let mut sim = WaterSim::new();
+        assert!(!sim.enabled);
+        let markers = [
+            TrackedMarker {
+                id: 8,
+                role: MarkerRole::WaterSpring,
+                nx: 0.3,
+                ny: 0.5,
+                angle_rad: 0.0,
+                size_norm: 0.06,
+                is_virtual: false,
+            },
+            TrackedMarker {
+                id: 10,
+                role: MarkerRole::RainCloud,
+                nx: 0.7,
+                ny: 0.5,
+                angle_rad: 0.0,
+                size_norm: 0.06,
+                is_virtual: false,
+            },
+            TrackedMarker {
+                id: 11,
+                role: MarkerRole::WindVane,
+                nx: 0.5,
+                ny: 0.2,
+                angle_rad: std::f32::consts::FRAC_PI_2,
+                size_norm: 0.06,
+                is_virtual: false,
+            },
+        ];
+        sim.rain_continuous = true;
+        for _ in 0..60 {
+            sim.step(0.033, &tv, false, &markers);
+        }
+        assert!(sim.enabled, "Les cubes Eau/Nuage doivent activer l'eau automatiquement");
+        assert!(sim.water_at(0.3, 0.5) > 2.0, "Source ArUco #8 doit produire de l'eau");
+        assert!(sim.water_at(0.7, 0.5) > 2.0, "Nuage ArUco #10 doit faire pleuvoir");
+        assert!(
+            sim.weather_clouds.iter().all(|c| c.vy > 0.03),
+            "La girouette ArUco #11 plein Sud doit pousser les nuages vers +Y"
         );
     }
 }

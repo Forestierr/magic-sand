@@ -549,13 +549,13 @@ def page_3(ctx):
             C_BLUE_DARK,
         ),
         (
-            "Courbes de niveau & Relief 3D",
-            "Activez ou masquez les lignes topographiques noires (espacement réglable de 5 à 80 mm) pour travailler la lecture de cartes IGN en géographie.",
+            "Courbes de niveau & Coupe 2D (A → B)",
+            "Activez les courbes (5 à 80 mm) et le bouton <b>📈 Coupe 2D</b> pour afficher en direct le profil d'altitude (échelle mm ou m) et projeter la ligne <b>A → B</b> sur le sable.",
             C_GREEN,
         ),
         (
-            "Bouton rouge « Quitter »",
-            "En fin de séance, cliquez sur <b>Quitter</b> en haut à droite pour sauvegarder vos réglages et éteindre proprement la caméra Kinect.",
+            "4 onglets compacts & Quitter",
+            "Basculez en 1 clic entre <b>Paysage</b>, <b>Jeux</b>, <b>ArUco</b> et <b>Avancé</b> (moteur Kinect). Cliquez sur <b>Quitter</b> (⌘Q) pour sauvegarder et fermer proprement.",
             C_RED,
         ),
     ]
@@ -596,54 +596,49 @@ def page_3(ctx):
         ctx.stroke()
     y += 88
 
-    # Section 6 : Les 3 jeux éducatifs + Addon Pluie
-    y = draw_section_title(ctx, MARGIN, y, "6", "Les 3 jeux éducatifs & l'addon Pluie / Rivières")
+    # Section 6 : Les 3 jeux éducatifs + Addon Pluie + Pions ArUco
+    y = draw_section_title(ctx, MARGIN, y, "6", "Les 3 jeux éducatifs, Pluie/Rivières & Pions ArUco")
 
     games = [
         (
             "Jeu 1 — Les Animaux et leurs Mamans  (touche M)",
-            "Une <b>Maman Poisson</b> (dans l'eau) et une <b>Maman Lapin</b> (sur la terre) apparaissent dans le bac. "
-            "Les élèves doivent <b>creuser des rivières</b> pour les bébés poissons et <b>bâtir des ponts de sable</b> pour les bébés lapins afin de les réunir ! "
-            "Quand un bébé retrouve sa maman, il devient <b>arc-en-ciel</b>.\n"
-            "<i>Idée classe :</i> idéal dès la maternelle / cycle 2 pour travailler la coopération et le vocabulaire du relief (île, détroit, isthme, canal).",
+            "Une <b>Maman Poisson</b> (eau) et une <b>Maman Lapin</b> (terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour réunir les petits (ils deviennent <b>arc-en-ciel</b>). <i>Idéal maternelle / cycle 2 :</i> coopération et vocabulaire du relief.",
             C_BLUE,
             C_BLUE_SOFT,
         ),
         (
             "Jeu 2 — Les Animaux du bac : 2 Joueurs  (touches 1 à 4)",
-            "Le bac est partagé en deux camps (<b>Joueur 1 à gauche</b>, <b>Joueur 2 à droite</b>) pendant 2 ou 5 minutes (4 niveaux : Débutant à Expert). "
-            "Chaque équipe marque des points grâce aux <b>poissons</b> (nourriture) et aux <b>lapins</b> (peaux) présents de son côté, "
-            "tout en surveillant les <b>2 requins</b> (estomac blanc = rassasié, noir = affamé, rouge = en chasse !).\n"
-            "<i>Idée classe :</i> découvrir les équilibres proies/prédateurs et l'aménagement d'habitats eau/terre.",
+            "Bac partagé en 2 camps (2 ou 5 min, 4 niveaux). Marquez des points avec les <b>poissons</b> et <b>lapins</b> de votre côté tout en surveillant les <b>2 requins</b> (blanc = rassasié, noir = affamé, rouge = chasse !). <i>Idée classe :</i> proies/prédateurs et habitats.",
             C_AMBER,
             C_AMBER_SOFT,
         ),
         (
-            "Jeu 3 — Façonne une Île  (9 îles, rotation auto & ↻ 90°)",
-            "Les élèves choisissent une île (<b>Australie, Groenland, Islande, Madagascar, Sicile, Crète, Royaume-Uni, Bornholm, Ærø</b>) "
-            "et la sculptent selon son <b>contour lumineux</b> (<b>rotation auto ±45° / 360°</b> et taille adaptative). Score en % et zones à corriger "
-            "(<b>vert</b> = parfait, <b>rouge</b> = creuser, <b>jaune</b> = ajouter). Disponible en <b>Mode chronométré</b> ou <b>Mode libre</b>.\n"
-            "<i>Idée classe :</i> géographie ludique et repérage spatial en cycle 3 / collège.",
+            "Jeu 3 — Façonne une Île  (9 îles, rotation auto ±45° / 360° & ↻ 90°)",
+            "Sculptez l'une des 9 îles selon son <b>contour lumineux</b> (<b>vert</b> = parfait, <b>rouge</b> = creuser, <b>jaune</b> = ajouter). Score en % et taille/rotation adaptatives. <i>Idée classe :</i> géographie et repérage spatial cycle 3 / collège.",
             C_GREEN,
             C_GREEN_SOFT,
         ),
         (
-            "Addon — Pluie & Rivières  (cumulable avec Monde Vivant et tous les thèmes)",
-            "Activez l'écoulement d'eau pour faire vivre le <b>cycle de l'eau</b> : <b>Nuages mobiles</b> (évaporation sur la mer → pluie sur les reliefs), "
-            "<b>Nuage sous la main</b> (main tenue à 15–30 cm du sable), <b>Sources de montagne</b>, <b>Averse</b> et <b>Crue progressive</b> depuis les sommets.\n"
-            "<i>Idée classe :</i> observer bassins versants, rivières, lacs et barrages. Le thème <b>Monde Vivant</b> ajoute villages, routes, trafic et bateaux !",
+            "Addon — Pluie & Rivières + Monde Vivant (alertes ⚠️ INONDÉ)",
+            "<b>Nuages mobiles</b> (évaporation sur mer → pluie sur reliefs), <b>Nuage sous la main</b> (15–30 cm), <b>Sources de montagne</b>, <b>Averse</b> et <b>Crue progressive</b>. En <b>Monde Vivant</b>, les villages touchés restent en place et affichent <b>⚠️ INONDÉ</b> pour tester digues et canaux !",
             C_BLUE_DARK,
             C_CARD,
+        ),
+        (
+            "Pions tangibles ArUco  (planche A4 : Pions_ArUco_Magic_Sand.pdf)",
+            "Posez des cubes (~5 cm) dans le bac : <b>0–5</b> Village (routes & trafic auto), <b>6–7</b> Port/Phare (faisceau orientable + voiliers), <b>8–9</b> Source d'eau, <b>10</b> Nuage pluvieux, <b>11</b> Girouette (oriente le vent). <i>Test virtuel intégré via « Poser au clic » !</i>",
+            C_NAVY,
+            C_BLUE_SOFT,
         ),
     ]
 
     for title, body, accent, bg in games:
-        hb = measure_markup(ctx, CONTENT_W - 26, body, font="Sans 8.2", spacing=2.3)
-        ch = hb + 30
-        draw_card(ctx, MARGIN, y, CONTENT_W, ch, fill=bg, stroke=accent, radius=9, lw=1.0)
-        draw_markup(ctx, MARGIN + 13, y + 7, CONTENT_W - 26, f"<b>{title}</b>", font="Sans 9.2", color=accent)
-        draw_markup(ctx, MARGIN + 13, y + 23, CONTENT_W - 26, body, font="Sans 8.2", color=C_TEXT, spacing=2.3)
-        y += ch + 9
+        hb = measure_markup(ctx, CONTENT_W - 26, body, font="Sans 7.9", spacing=2.0)
+        ch = hb + 27
+        draw_card(ctx, MARGIN, y, CONTENT_W, ch, fill=bg, stroke=accent, radius=8, lw=1.0)
+        draw_markup(ctx, MARGIN + 13, y + 6, CONTENT_W - 26, f"<b>{title}</b>", font="Sans 8.8", color=accent)
+        draw_markup(ctx, MARGIN + 13, y + 20, CONTENT_W - 26, body, font="Sans 7.9", color=C_TEXT, spacing=2.0)
+        y += ch + 7
 
     draw_footer(ctx, 3)
 

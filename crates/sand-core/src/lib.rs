@@ -7,6 +7,7 @@
 //! - `colormap` : chargement des palettes XML `Magic-Sand-old` et thèmes classe
 //! - `simulator` : bac à sable virtuel interactif (pour tester sans Kinect)
 
+pub mod aruco;
 pub mod auto_calib;
 pub mod calibration;
 pub mod colormap;
@@ -15,6 +16,10 @@ pub mod games;
 pub mod plane;
 pub mod simulator;
 
+pub use aruco::{
+    marker_grid_6x6, ArucoConfig, ArucoDetector, MarkerBinding, MarkerRegistry, MarkerRole,
+    MarkerTracker, RawMarkerDetection, TrackedMarker, DEFAULT_MARKER_BINDINGS, DICT_4X4_50_LEN,
+};
 pub use auto_calib::{
     detect_bright_spot, solve_from_four_spots, AutoSpotResult, DetectedSpot, CALIB_SPOT_TARGETS,
 };
@@ -48,7 +53,7 @@ impl DepthStats {
         let mut valid: Vec<u16> = depth
             .iter()
             .copied()
-            .filter(|&v| v > 0 && invalid_max.map_or(true, |hi| v < hi))
+            .filter(|&v| v > 0 && invalid_max.is_none_or(|hi| v < hi))
             .collect();
 
         if valid.is_empty() {
@@ -134,7 +139,7 @@ pub fn colorize_depth_topographic(
     let span = (max_val.saturating_sub(min_val)).max(1) as f32;
 
     for &d in depth {
-        if d == 0 || invalid_max.map_or(false, |hi| d >= hi) {
+        if d == 0 || invalid_max.is_some_and(|hi| d >= hi) {
             rgb.extend_from_slice(&[24, 24, 28]);
             continue;
         }

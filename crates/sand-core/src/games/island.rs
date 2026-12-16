@@ -35,7 +35,7 @@ impl IslandRotationMode {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "auto_45" => Some(Self::Auto45),
             "auto_360" => Some(Self::Auto360),
@@ -744,11 +744,10 @@ mod tests {
                 let dx = (x as f32 - tcx) * inv_s;
                 let rx = (rcx + dx * cos_a + dy * sin_a).round() as i32;
                 let ry = (rcy - dx * sin_a + dy * cos_a).round() as i32;
-                if rx >= 0 && rx < MASK_W as i32 && ry >= 0 && ry < MASK_H as i32 {
-                    if bit_at(bits, rx as usize, ry as usize) {
+                if rx >= 0 && rx < MASK_W as i32 && ry >= 0 && ry < MASK_H as i32
+                    && bit_at(bits, rx as usize, ry as usize) {
                         elev[y * MASK_W + x] = 80.0;
                     }
-                }
             }
         }
         elev

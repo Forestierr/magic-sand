@@ -40,7 +40,8 @@ elif [[ -f "${ROOT_DIR}/assets/icons/icon.icns" ]]; then
     cp "${ROOT_DIR}/assets/icons/icon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
 
-APP_VERSION="${APP_VERSION:-2.1.0}"
+CARGO_VERSION="$(grep -m1 '^version = "' "$ROOT_DIR/Cargo.toml" | sed -E 's/.*"([^"]+)".*/\1/')"
+APP_VERSION="${APP_VERSION:-${CARGO_VERSION:-2.2.0}}"
 
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

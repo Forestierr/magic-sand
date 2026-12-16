@@ -35,6 +35,8 @@ pub struct GameEngine {
     pub water: WaterSim,
     pub living_world: LivingWorldSim,
     pub living_world_active: bool,
+    /// Ligne de coupe topographique 2D `[ax, ay, bx, by]` normalisée ROI (optionnellement projetée sur le bac).
+    pub profile_line: Option<[f32; 4]>,
     pub island_high_scores: HashMap<String, f32>,
     seed_counter: u32,
 }
@@ -52,6 +54,7 @@ impl GameEngine {
             water: WaterSim::new(),
             living_world: LivingWorldSim::new(),
             living_world_active: false,
+            profile_line: None,
             island_high_scores: HashMap::new(),
             seed_counter: 1337,
         }
@@ -122,11 +125,12 @@ impl GameEngine {
         terrain: &TerrainView<'_>,
         enable_living_world: bool,
         allow_hand_detect: bool,
+        markers: &[crate::aruco::TrackedMarker],
     ) {
-        self.water.step(dt, terrain, allow_hand_detect);
+        self.water.step(dt, terrain, allow_hand_detect, markers);
         self.living_world_active = enable_living_world && matches!(self.active, ActiveGame::None);
         if self.living_world_active {
-            self.living_world.step(dt, terrain, &self.water);
+            self.living_world.step(dt, terrain, &self.water, markers);
         }
         match &mut self.active {
             ActiveGame::None => {}
@@ -162,27 +166,55 @@ impl GameEngine {
         s
     }
 
-    /// Message JSON temps réel envoyé aux clients pour dessiner les animaux / îles / Monde Vivant / nuages.
-    pub fn frame_json(&self) -> String {
+    /// Sérialise la liste générique des pions ArUco actifs pour le tableau de bord et le projecteur.
+    fn markers_json(markers: &[crate::aruco::TrackedMarker]) -> String {
+        let mut s = String::from("[");
+        for (i, m) in markers.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            s.push_str(&format!(
+                "{{\"id\":{},\"role\":\"{}\",\"label\":\"{}\",\"x\":{:.3},\"y\":{:.3},\"angle\":{:.3},\"size\":{:.3},\"virtual\":{}}}",
+                m.id,
+                m.role.as_str(),
+                m.role.label_fr(),
+                m.nx,
+                m.ny,
+                m.angle_rad,
+                m.size_norm,
+                m.is_virtual
+            ));
+        }
+        s.push(']');
+        s
+    }
+
+    /// Message JSON temps réel envoyé aux clients pour dessiner les animaux / îles / Monde Vivant / nuages / ArUco / coupe 2D.
+    pub fn frame_json(&self, markers: &[crate::aruco::TrackedMarker]) -> String {
         let water_json = self.water.json_state();
+        let markers_json = Self::markers_json(markers);
+        let profile_json = match self.profile_line {
+            Some([ax, ay, bx, by]) => format!("[{ax:.3},{ay:.3},{bx:.3},{by:.3}]"),
+            None => "null".to_string(),
+        };
         match &self.active {
             ActiveGame::None => {
                 if self.living_world_active {
                     format!(
-                        "{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json},\"living_world\":{}}}",
+                        "{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json},\"markers\":{markers_json},\"profile\":{profile_json},\"living_world\":{}}}",
                         self.living_world.to_json()
                     )
                 } else {
-                    format!("{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json}}}")
+                    format!("{{\"type\":\"game\",\"kind\":\"none\",\"water\":{water_json},\"markers\":{markers_json},\"profile\":{profile_json}}}")
                 }
             }
             ActiveGame::Boids(b) => format!(
-                "{{\"type\":\"game\",\"kind\":\"{}\",\"water\":{water_json},\"boids\":{}}}",
+                "{{\"type\":\"game\",\"kind\":\"{}\",\"water\":{water_json},\"markers\":{markers_json},\"profile\":{profile_json},\"boids\":{}}}",
                 self.active_kind(),
                 b.to_json()
             ),
             ActiveGame::Island(ig) => format!(
-                "{{\"type\":\"game\",\"kind\":\"island\",\"water\":{water_json},\"island\":{}}}",
+                "{{\"type\":\"game\",\"kind\":\"island\",\"water\":{water_json},\"markers\":{markers_json},\"profile\":{profile_json},\"island\":{}}}",
                 ig.to_json()
             ),
         }

@@ -97,7 +97,7 @@ fn write_chunk<W: Write>(w: &mut W, chunk_type: &[u8; 4], data: &[u8]) -> io::Re
 
 fn zlib_store(data: &[u8]) -> Vec<u8> {
     // En-tête zlib : CMF=0x78 (DEFLATE, 32K), FLG=0x01 (check bits valides)
-    let num_blocks = (data.len() + 65534) / 65535;
+    let num_blocks = data.len().div_ceil(65535);
     let mut out = Vec::with_capacity(2 + data.len() + num_blocks * 5 + 4);
     out.push(0x78);
     out.push(0x01);

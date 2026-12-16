@@ -45,16 +45,24 @@ Tout est **sauvegardé automatiquement** : demain, vous n'aurez plus besoin de r
 - **⏸ Pause (Noir)** (ou touche **`Espace`**) : coupe immédiatement la lumière sur le bac quand vous expliquez une consigne aux élèves.
 - **▶ Lancer (Topo)** : reprend la projection.
 - **Niveau de l'eau** : faites glisser le curseur pour faire monter ou descendre la mer (pratique si les élèves ont déplacé beaucoup de sable).
-- **Thème visuel** : changez l'ambiance en 1 clic (*Topographie*, *Sable naturel*, *Volcan & Lave*, *Banquise*, et **Monde Vivant** avec forêts, villages côtiers/alpins, ports, champs, moulins, routes, ponts, véhicules, voiliers et oiseaux).
-- **Inclinaison de la Kinect** : dans *Réglages avancés → Moteur caméra Kinect*, vous pouvez ajuster l'angle de la caméra (`-27°` à `+27°`) directement depuis le tableau de bord.
+- **Thème visuel (onglet 🎨 Paysage)** : changez l'ambiance en 1 clic (*Topographie*, *Sable naturel*, *Volcan & Lave*, *Banquise*, et **Monde Vivant** avec forêts, villages côtiers/alpins reliés par routes de montagne et ponts, ports, champs, moulins, véhicules, voiliers et oiseaux). En cas de forte pluie ou de crue, les villages touchés affichent une alerte **`⚠️ INONDÉ`** (sans disparaître) : idéal pour inviter les élèves à creuser un canal de dérivation ou monter une digue !
+- **📈 Coupe topographique 2D en direct (A → B)** : cliquez sur **« 📈 Coupe 2D »** au-dessus de la carte pour afficher en temps réel le profil d'altitude entre deux points `A` et `B` (déplaçables à la souris, avec projection lumineuse `A → B` sur le sable et choix d'échelle pédagogique `mm` ou `1 cm = 100 / 250 / 500 m`). Parfait pour faire comprendre le lien entre **courbes de niveau** et **pente réelle**.
+- **Inclinaison de la Kinect (onglet ⚙️ Avancé)** : dans *Kinect & Moteur*, ajustez l'angle motorisé de la caméra (`-27°` à `+27°`) directement depuis le tableau de bord.
 - **Quitter** : en fin de séance, fermez simplement la fenêtre principale (`⌘Q` sur Mac) ou cliquez sur le bouton rouge **« Quitter »** en haut à droite. Les deux fenêtres se ferment proprement.
 
 ---
 
-## 5. Les 3 jeux & l'addon Pluie en classe
+## 5. Les 3 jeux, l'addon Pluie & les pions ArUco en classe
 
-- **🐟 Animaux & Mamans** *(touche `M`)* : une Maman Poisson (dans l'eau) et une Maman Lapin (sur terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour aider les petits à rejoindre leur maman (ils deviennent arc-en-ciel !).
+- **🐟 Animaux & Mamans** *(onglet 🎮 Jeux ou touche `M`)* : une Maman Poisson (dans l'eau) et une Maman Lapin (sur terre) apparaissent. Les élèves creusent des rivières et bâtissent des ponts de sable pour aider les petits à rejoindre leur maman (ils deviennent arc-en-ciel !).
 - **🦈 Animaux 2 Joueurs** *(touches `1` à `4`)* : le bac est divisé en deux moitiés (Joueur 1 / Joueur 2). Attirez les poissons (nourriture) et les lapins (peaux) de votre côté tout en évitant les requins !
 - **🏝️ Façonne une Île** : les élèves modèlent une île du monde (Australie, Islande, Madagascar, Groenland, Crète, Sicile, Royaume-Uni, Bornholm, Ærø) en suivant le contour lumineux projeté sur le sable (vert = parfait, rouge = creuser, jaune = ajouter). La détection suit automatiquement l'orientation de l'île (`Auto ±45°`, `360°`, ou rotation manuelle `↻ 90°`) et s'adapte à sa taille.
-- **🌧️ Pluie & Rivières** : activez l'écoulement d'eau pour observer le cycle de l'eau en direct : **Nuages & précipitations mobiles** (se chargent sur la mer et pleuvent sur les montagnes), **Nuage sous la main** (placez votre main à 15–30 cm au-dessus du sable), **Sources de montagne** permanentes, **Averse** ou **Crue** progressive depuis les sommets !
+- **🌧️ Pluie & Rivières** *(onglet 🎨 Paysage)* : activez l'écoulement d'eau pour observer le cycle de l'eau en direct : **Nuages & précipitations mobiles** (se chargent sur la mer et pleuvent sur les montagnes), **Nuage sous la main** (main tenue à 15–30 cm au-dessus du sable), **Sources de montagne** permanentes, **Averse** ou **Crue** progressive depuis les sommets !
+- **🎲 Pions tangibles ArUco** *(onglet 🎲 ArUco — planche imprimable `docs/Pions_ArUco_Magic_Sand.pdf`)* : collez les codes 4×4 imprimés sur des cubes en bois (~5 cm) et posez-les dans le bac :
+  - **IDs 0 à 5** : **Village** *(ancre un village dans Monde Vivant ; les routes et voitures s'y connectent automatiquement)*
+  - **IDs 6 et 7** : **Port / Phare** *(faisceau orientable en tournant le cube + attire les voiliers)*
+  - **IDs 8 et 9** : **Source d'eau** *(fait jaillir une source continue exactement où le cube est posé)*
+  - **ID 10** : **Nuage** *(pluie locale permanente au-dessus du pion)*
+  - **ID 11** : **Girouette** *(oriente la direction du vent qui pousse les nuages météo)*
+  - *(Dans l'onglet 🎲 ArUco, vous pouvez aussi régler le décalage RGB ↔ Profondeur en regardant l'onglet Caméra RGB, ou tester virtuellement avec « Poser au clic ».)*
 

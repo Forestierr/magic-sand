@@ -3,7 +3,8 @@
   <h1>Magic Sand v2</h1>
   <p><strong>Bac à sable topographique en réalité augmentée — multiplateforme (macOS / Linux / Windows) et pensé pour la salle de classe</strong></p>
   <p>
-    <a href="docs/Guide_Enseignant_Magic_Sand.pdf">📘 Guide Enseignant (PDF imprimable)</a> •
+    <a href="docs/Guide_Enseignant_Magic_Sand.pdf">📘 Guide Enseignant (PDF)</a> •
+    <a href="docs/Pions_ArUco_Magic_Sand.pdf">🎲 Planche Pions ArUco (PDF A4)</a> •
     <a href="docs/HARDWARE_SETUP.md">🔌 Guide Matériel</a> •
     <a href="CREDITS.md">❤️ Crédits</a>
   </p>
@@ -36,11 +37,20 @@ curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.
 
 ## Fonctionnalités
 
-- **Application desktop native (macOS / Windows / Linux)** : plus besoin de navigateur ! Une fenêtre native pour le **Tableau de bord** et une seconde fenêtre native pour le **Projecteur** qui s'ouvre **automatiquement en plein écran sur le vidéoprojecteur** dès qu'un 2ᵉ écran est détecté. Fermer la fenêtre (`⌘Q`) arrête tout proprement.
-- **Topographie temps réel (60 FPS WebGL2)** : rendu fluide avec courbes de niveau majeures/mineures, relief ombré 3D et 5 thèmes visuels (*Topographie Magic-Sand*, *Sable naturel*, *Volcan & Lave*, *Banquise & Océan*, et **Monde Vivant** avec forêts diversifiées, villages côtiers/alpins, ports, champs, moulins, routes courbes avec ponts, trafic routier, voiliers et oiseaux).
+- **Application desktop native (macOS / Windows / Linux)** : plus besoin de navigateur ! Une fenêtre native pour le **Tableau de bord** (4 onglets compacts sans scroll : *Paysage*, *Jeux*, *ArUco*, *Avancé*) et une seconde fenêtre native pour le **Projecteur** qui s'ouvre **automatiquement en plein écran sur le vidéoprojecteur** dès qu'un 2ᵉ écran est détecté. Fermer la fenêtre (`⌘Q`) arrête tout proprement.
+- **Topographie temps réel (60 FPS WebGL2) & Coupe 2D en direct** :
+  - Rendu fluide avec courbes de niveau majeures/mineures, relief ombré 3D et 5 thèmes visuels (*Topographie Magic-Sand*, *Sable naturel*, *Volcan & Lave*, *Banquise & Océan*, et **Monde Vivant** : hiérarchie urbaine dynamique *Hameau → Bourg → Grande Ville*, routes optimisées avec embranchements en T et cols de montagne en lacets, petit train de vallée articulé, ferries maritimes, troupeaux, écume côtière, fumées alpines, trafic intelligent face aux crues, alerte **`INONDÉ`** et déploiement de véhicules de secours).
+  - **Profil topographique 2D en direct (coupe A → B)** : glissez les points `A` et `B` sur la carte (ligne lumineuse projetable directement sur le sable), observez en temps réel la coupe colorée d'altitude (échelle réelle `mm` ou `1 cm = 100 / 250 / 500 m`, `Min / Max / Δh / Pente max`) et survolez la courbe pour repérer le point exact sur le relief !
+- **Pions tangibles ArUco (`DICT_4X4_50`, 100 % Rust sans OpenCV)** : imprimez [docs/Pions_ArUco_Magic_Sand.pdf](docs/Pions_ArUco_Magic_Sand.pdf), collez sur des cubes (~5 cm) et posez-les dans le bac !
+  - `0–5` : **Village / Ville** *(ancre un village dans Monde Vivant et y connecte routes & trafic)*
+  - `6–7` : **Port / Phare** *(faisceau lumineux orientable en tournant le cube + attraction des voiliers & ferries)*
+  - `8–9` : **Source d'eau** *(source permanente à l'emplacement du cube)*
+  - `10` : **Nuage** *(pluie localisée continue)*
+  - `11` : **Girouette** *(oriente en direct la direction du vent, des nuages météo et des fumées)*
+  - *(+ simulateur virtuel à manipulation directe : glisser-déposer depuis la palette, déplacement libre sur la carte, poignée de rotation 360° / molette et suppression en 1 clic)*
 - **Pensé pour la salle de classe** :
   - **Binaire 100 % autonome** embarquant l'interface web, les palettes XML et les cartes d'îles.
-  - **Tableau de bord à 3 voyants** (Kinect / Projecteur / Calibration), bouton **Pause (écran noir)**, curseur rapide **Niveau de l'eau**, **contrôle motorisé de l'inclinaison de la Kinect** (`-27°` à `+27°`, sauvegardé), aide intégrée et **sauvegarde automatique**.
+  - **Tableau de bord à 3 voyants** (Kinect / Projecteur / Calibration), bouton **Pause (écran noir)**, curseur rapide **Niveau de l'eau**, **contrôle motorisé de l'inclinaison de la Kinect** (`-27°` à `+27°`, réappliqué automatiquement à chaque reconnexion USB), aide intégrée et **sauvegarde atomique automatique**.
   - **Assistant de calibration guidé en 4 étapes** en français : écran blanc, tracé de la zone du bac, mesure du sol plat (plan de base + plafond anti-mains), et alignement projecteur (**calibration automatique par 4 cibles lumineuses** ou **4 poignées jaunes** avec homographie projective exacte).
   - **Mode Bac virtuel intégré** : pour tester, préparer ou démontrer l'application sans Kinect branchée.
 - **Les 3 jeux éducatifs de `Magic-Sand` + Addon Pluie & Rivières** :
@@ -55,13 +65,14 @@ curl -fsSL https://raw.githubusercontent.com/Forestierr/magic-sand/main/install.
 
 ```text
 magic-sand-v2/
-├── Cargo.toml                         # Workspace Rust principal
+├── Cargo.toml                         # Workspace Rust principal (v2.2.0)
 ├── install.sh                         # Installateur / désinstallateur 1 ligne (macOS & Linux)
 ├── README.md                          # Ce fichier
 ├── CREDITS.md                         # Crédits détaillés des projets d'origine
 ├── LICENSE                            # Licence GNU GPL v2 ou ultérieure
 ├── docs/
 │   ├── Guide_Enseignant_Magic_Sand.pdf # Guide PDF imprimable et illustré pour la classe
+│   ├── Pions_ArUco_Magic_Sand.pdf     # Planche A4 imprimable des 12 pions ArUco (IDs 0–11)
 │   ├── GUIDE_ENSEIGNANT.md            # Version Markdown du guide enseignant
 │   ├── ARCHITECTURE.md                # Architecture technique
 │   ├── HARDWARE_SETUP.md              # Guide matériel (Kinect 1414/1473, udev, macOS, Windows)
@@ -73,14 +84,15 @@ magic-sand-v2/
 │   ├── setup-macos.sh                 # Installation dépendances macOS (Homebrew)
 │   ├── package-macos.sh               # Empaquetage Magic Sand.app + .dmg (avec libfreenect & libusb)
 │   ├── package-linux.sh               # Empaquetage archive autonome Linux
-│   └── generate-guide-pdf.py          # Script de génération du guide PDF enseignant
+│   ├── generate-guide-pdf.py          # Script de génération du guide PDF enseignant
+│   └── generate-aruco-sheet.py        # Script de génération de la planche PDF ArUco A4
 ├── crates/
-│   ├── kinect-freenect/               # Wrapper Rust sûr autour de libfreenect (capture + flux continu)
-│   ├── sand-core/                     # Filtrage, plan de base, calibration, palettes, 3 jeux, eau, simulateur
-│   └── magic-sand-app/                # Application autonome (fenêtres natives + HTTP/WebSocket + ressources embarquées)
+│   ├── kinect-freenect/               # Wrapper Rust sûr autour de libfreenect (capture + moteur)
+│   ├── sand-core/                     # Filtrage, plan, calibration, palettes, ArUco 4×4, 3 jeux, eau, Monde Vivant
+│   └── magic-sand-app/                # App autonome modulaire (app, pipeline, commands, server, native_ui)
 ├── tools/
 │   └── kinect-test/                   # Outil CLI de diagnostic & capture PNG (RGB + Profondeur)
-├── app/web/                           # Interface enseignant + fenêtre projecteur WebGL2
+├── app/web/                           # Interface enseignant (4 onglets + Coupe 2D) & projecteur WebGL2
 └── assets/                            # Palettes XML, icônes (.icns / .ico)
 ```
 

@@ -1,4 +1,5 @@
 :root {
+    color-scheme: dark;
     --bg: #0f141c;
     --panel: #171f2b;
     --panel-alt: #1e2837;
@@ -260,6 +261,194 @@ body {
 .btn.small {
     padding: 6px 10px;
     font-size: 0.82rem;
+    gap: 6px;
+}
+
+/* Icônes vectorielles SVG unifiées (style trait fin cohérent avec l'UI sombre) */
+.icon-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.ic {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    display: inline-block;
+    vertical-align: -2px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ic.sm {
+    width: 13px;
+    height: 13px;
+}
+
+.aruco-palette {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+}
+
+.aruco-tile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: grab;
+    text-align: left;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+}
+
+.aruco-tile:hover {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.10);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    transform: translateY(-1px);
+}
+
+.aruco-tile:active {
+    cursor: grabbing;
+    transform: scale(0.98);
+}
+
+.aruco-tile.full {
+    grid-column: 1 / -1;
+}
+
+.aruco-tile.is-full {
+    opacity: 0.58;
+}
+
+.aruco-tile-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(56, 189, 248, 0.14);
+    color: var(--accent);
+    flex-shrink: 0;
+}
+
+.aruco-tile-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.aruco-tile-name {
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text);
+}
+
+.aruco-tile-sub {
+    font-size: 0.71rem;
+    color: var(--muted);
+}
+
+.aruco-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 2px;
+}
+
+.aruco-clear-link {
+    border: none;
+    background: transparent;
+    color: #fca5a5;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+
+.aruco-clear-link:hover {
+    background: rgba(239, 68, 68, 0.16);
+    color: #fecaca;
+}
+
+.aruco-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 2px 5px 2px 0;
+    padding: 3px 6px 3px 8px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    color: var(--text);
+    font-size: 0.77rem;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.aruco-chip:hover {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.22);
+}
+
+.aruco-chip.selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #07131e;
+}
+
+.aruco-chip .ic {
+    color: var(--accent);
+}
+
+.aruco-chip.selected .ic {
+    color: #07131e;
+}
+
+.aruco-chip-del {
+    border: none;
+    background: rgba(15, 23, 42, 0.35);
+    color: inherit;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin-left: 2px;
+    font-size: 0.72rem;
+    line-height: 1;
+}
+
+.aruco-chip-del:hover {
+    background: var(--red);
+    color: #ffffff;
+}
+
+.viewport-wrap.drop-active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
 }
 
 .mode-grid {
@@ -558,13 +747,31 @@ details.card[open] summary::after {
 
 .select-input {
     width: 100%;
-    padding: 8px 10px;
+    padding: 8px 30px 8px 10px;
     border-radius: 9px;
     border: 1px solid var(--border);
-    background: var(--bg);
-    color: var(--text);
+    background-color: #131b26;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%2393a4bc' d='M1 1.5L6 6.5L11 1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    color: #eef3fa;
     font-size: 0.88rem;
+    font-weight: 500;
     cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+}
+
+.select-input:hover,
+.select-input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.select-input option {
+    background-color: #171f2b;
+    color: #eef3fa;
 }
 
 .game-subpanel {
@@ -581,6 +788,142 @@ details.card[open] summary::after {
     font-size: 0.82rem;
     color: var(--muted);
     line-height: 1.4;
+}
+
+/* Onglets compacts de la barre latérale (évite le scroll en classe sur écran 13") */
+.sidebar-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px;
+}
+
+.sidebar-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 8px 4px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.sidebar-tab:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.sidebar-tab.active {
+    background: var(--accent);
+    color: #07131e;
+}
+
+.tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #38bdf8;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+.sidebar-tab.active .tab-badge {
+    background: #07131e;
+    color: #f8fafc;
+}
+
+.sidebar-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidebar-pane.hidden {
+    display: none !important;
+}
+
+/* Panneau Coupe topographique 2D en direct (A -> B) */
+.profile-panel {
+    background: #0d131c;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.profile-panel.hidden {
+    display: none !important;
+}
+
+.profile-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.profile-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.86rem;
+}
+
+.profile-stats {
+    font-size: 0.8rem;
+    color: #bae6fd;
+    font-variant-numeric: tabular-nums;
+}
+
+.profile-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.profile-scale {
+    width: auto !important;
+    padding: 4px 26px 4px 8px !important;
+    font-size: 0.78rem !important;
+}
+
+.profile-chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+#profileCanvas {
+    width: 100%;
+    height: 156px;
+    display: block;
+    border-radius: 7px;
+    background: #080c12;
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    cursor: crosshair;
 }
 
 

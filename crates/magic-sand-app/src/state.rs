@@ -116,6 +116,10 @@ pub struct AppSettings {
     pub quad: QuadCorners,
     pub filter: FilterConfig,
     pub kinect_tilt_deg: f32,
+    pub aruco_enabled: bool,
+    pub aruco_rgb_offset_x: f32,
+    pub aruco_rgb_offset_y: f32,
+    pub aruco_projector_pad: bool,
 }
 
 impl Default for AppSettings {
@@ -136,6 +140,10 @@ impl Default for AppSettings {
             quad: QuadCorners::default(),
             filter: FilterConfig::default(),
             kinect_tilt_deg: 0.0,
+            aruco_enabled: true,
+            aruco_rgb_offset_x: 0.0,
+            aruco_rgb_offset_y: 0.0,
+            aruco_projector_pad: true,
         }
     }
 }
@@ -158,7 +166,7 @@ impl AppSettings {
         s
     }
 
-    /// Sauvegarde les réglages au format JSON lisible.
+    /// Sauvegarde atomique des réglages au format JSON lisible (`.tmp` → `rename`, anti-corruption).
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -167,7 +175,15 @@ impl AppSettings {
         if to_save.projector_mode.is_auto_calib() {
             to_save.projector_mode = ProjectorMode::Topo;
         }
-        fs::write(path, to_save.to_json_pretty())
+        let content = to_save.to_json_pretty();
+        let tmp_path = path.with_extension("json.tmp");
+        fs::write(&tmp_path, content.as_bytes())?;
+        if fs::rename(&tmp_path, path).is_err() {
+            // Fallback Windows si le fichier destination existe déjà
+            fs::write(path, content.as_bytes())?;
+            let _ = fs::remove_file(&tmp_path);
+        }
+        Ok(())
     }
 
     pub fn to_json_pretty(&self) -> String {
@@ -208,7 +224,11 @@ impl AppSettings {
   \"full_frame_filtering\": {},\n\
   \"ceiling_depth_mm\": {:.1},\n\
   \"hysteresis_mm\": {:.2},\n\
-  \"kinect_tilt_deg\": {:.1}\n\
+  \"kinect_tilt_deg\": {:.1},\n\
+  \"aruco_enabled\": {},\n\
+  \"aruco_rgb_offset_x\": {:.1},\n\
+  \"aruco_rgb_offset_y\": {:.1},\n\
+  \"aruco_projector_pad\": {}\n\
 }}\n",
             self.source_mode.as_str(),
             self.projector_mode.as_str(),
@@ -246,6 +266,10 @@ impl AppSettings {
             self.filter.ceiling_depth_mm,
             self.filter.hysteresis_mm,
             self.kinect_tilt_deg,
+            self.aruco_enabled,
+            self.aruco_rgb_offset_x,
+            self.aruco_rgb_offset_y,
+            self.aruco_projector_pad,
         )
     }
 
@@ -371,6 +395,18 @@ impl AppSettings {
         }
         if let Some(v) = json_f32(json, "kinect_tilt_deg") {
             self.kinect_tilt_deg = v.clamp(-27.0, 27.0);
+        }
+        if let Some(v) = json_bool(json, "aruco_enabled") {
+            self.aruco_enabled = v;
+        }
+        if let Some(v) = json_f32(json, "aruco_rgb_offset_x") {
+            self.aruco_rgb_offset_x = v.clamp(-50.0, 50.0);
+        }
+        if let Some(v) = json_f32(json, "aruco_rgb_offset_y") {
+            self.aruco_rgb_offset_y = v.clamp(-50.0, 50.0);
+        }
+        if let Some(v) = json_bool(json, "aruco_projector_pad") {
+            self.aruco_projector_pad = v;
         }
     }
 }
@@ -538,15 +574,21 @@ mod tests {
 
     #[test]
     fn settings_roundtrip_json() {
-        let mut s = AppSettings::default();
-        s.sea_level_mm = 42.5;
-        s.draw_contours = false;
-        s.colormap_id = "volcano".to_string();
-        s.roi = Roi {
-            x: 50,
-            y: 40,
-            width: 500,
-            height: 360,
+        let s = AppSettings {
+            sea_level_mm: 42.5,
+            draw_contours: false,
+            colormap_id: "volcano".to_string(),
+            roi: Roi {
+                x: 50,
+                y: 40,
+                width: 500,
+                height: 360,
+            },
+            aruco_enabled: false,
+            aruco_rgb_offset_x: -6.0,
+            aruco_rgb_offset_y: 4.0,
+            aruco_projector_pad: false,
+            ..AppSettings::default()
         };
         let txt = s.to_json_pretty();
         let mut s2 = AppSettings::default();
@@ -555,5 +597,9 @@ mod tests {
         assert!(!s2.draw_contours);
         assert_eq!(s2.colormap_id, "volcano");
         assert_eq!(s2.roi, s.roi);
+        assert!(!s2.aruco_enabled);
+        assert!((s2.aruco_rgb_offset_x + 6.0).abs() < 0.01);
+        assert!((s2.aruco_rgb_offset_y - 4.0).abs() < 0.01);
+        assert!(!s2.aruco_projector_pad);
     }
 }

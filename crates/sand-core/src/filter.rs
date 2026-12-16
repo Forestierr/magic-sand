@@ -247,7 +247,7 @@ impl DepthFilter {
                 }
             }
         } else {
-            let min_samples = ((slots + 1) / 2).max(1) as u32;
+            let min_samples = slots.div_ceil(2).max(1) as u32;
             let max_var = self.config.max_variance as f64;
             let hyst = self.config.hysteresis_mm;
             let follow_big = self.config.follow_big_changes;
@@ -511,11 +511,13 @@ mod tests {
 
     #[test]
     fn temporal_filter_converges_and_inpaints_holes() {
-        let mut cfg = FilterConfig::default();
-        cfg.num_averaging_slots = 4;
-        cfg.spatial_filtering = false;
-        cfg.inpaint_outliers = true;
-        cfg.full_frame_filtering = true;
+        let cfg = FilterConfig {
+            num_averaging_slots: 4,
+            spatial_filtering: false,
+            inpaint_outliers: true,
+            full_frame_filtering: true,
+            ..FilterConfig::default()
+        };
 
         let mut filter = DepthFilter::new(16, 16, cfg, Roi::full(16, 16));
         let mut frame = vec![1000u16; 16 * 16];
@@ -533,12 +535,14 @@ mod tests {
 
     #[test]
     fn follow_big_change_updates_immediately() {
-        let mut cfg = FilterConfig::default();
-        cfg.num_averaging_slots = 10;
-        cfg.follow_big_changes = true;
-        cfg.big_change_mm = 20.0;
-        cfg.spatial_filtering = false;
-        cfg.inpaint_outliers = false;
+        let cfg = FilterConfig {
+            num_averaging_slots: 10,
+            follow_big_changes: true,
+            big_change_mm: 20.0,
+            spatial_filtering: false,
+            inpaint_outliers: false,
+            ..FilterConfig::default()
+        };
 
         let mut filter = DepthFilter::new(8, 8, cfg, Roi::full(8, 8));
         let f1 = vec![1000u16; 64];

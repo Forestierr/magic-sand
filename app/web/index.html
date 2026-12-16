@@ -8,11 +8,44 @@
     <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+    <!-- Bibliothèque d'icônes vectorielles SVG (trait fin 1.9px cohérent avec le thème sombre) -->
+    <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="ic-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+        <symbol id="ic-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.2-2.3 3.7M12 17.5h.01"/></symbol>
+        <symbol id="ic-power" viewBox="0 0 24 24"><path d="M12 3v9M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+        <symbol id="ic-profile" viewBox="0 0 24 24"><path d="M3 19h18M4 15l4-5 4 3 4-7 4 6"/></symbol>
+        <symbol id="ic-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+        <symbol id="ic-play" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
+        <symbol id="ic-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+        <symbol id="ic-square" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></symbol>
+        <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></symbol>
+        <symbol id="ic-mountain" viewBox="0 0 24 24"><path d="M3 19l6-11 4.5 7 3-4.5L21 19z"/></symbol>
+        <symbol id="ic-gamepad" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15.5 11h.01M18 13h.01"/></symbol>
+        <symbol id="ic-cube" viewBox="0 0 24 24"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11zM12 12l8-4.5M12 12v10M12 12L4 7.5"/></symbol>
+        <symbol id="ic-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+        <symbol id="ic-cloud-rain" viewBox="0 0 24 24"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2M8 19v2M12 17v4M16 19v2"/></symbol>
+        <symbol id="ic-waves" viewBox="0 0 24 24"><path d="M2 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 13c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></symbol>
+        <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+        <symbol id="ic-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></symbol>
+        <symbol id="ic-fish" viewBox="0 0 24 24"><path d="M6.5 12c3.5-5 9.5-5 13.5 0-4 5-10 5-13.5 0zM6.5 12L3 8.5v7zM16 11h.01"/></symbol>
+        <symbol id="ic-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+        <symbol id="ic-island" viewBox="0 0 24 24"><path d="M2 19c2.5-1.4 5.5-1.4 8 0s5.5 1.4 8 0 2.5-.9 4 0M5 17c1.6-4.8 4-7.5 7-7.5s5.4 2.7 7 7.5M12 9.5V4l4 1.8-4 1.7"/></symbol>
+        <symbol id="ic-home" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5M5 9.5V20h14V9.5M9.5 20v-6h5v6"/></symbol>
+        <symbol id="ic-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M5 13H2a10 10 0 0 0 20 0h-3"/></symbol>
+        <symbol id="ic-droplet" viewBox="0 0 24 24"><path d="M12 2.7l5.7 6.3a8 8 0 1 1-11.4 0z"/></symbol>
+        <symbol id="ic-wind" viewBox="0 0 24 24"><path d="M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2M17.7 7.7A2.5 2.5 0 1 1 19.5 12H2"/></symbol>
+        <symbol id="ic-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+        <symbol id="ic-rotate" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/></symbol>
+        <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+        <symbol id="ic-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+        <symbol id="ic-chev-up" viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></symbol>
+    </svg>
+
     <header class="topbar">
         <div class="brand">
             <img src="/logo.png" alt="Logo" width="30" height="30" style="border-radius:7px;" />
             <span>Magic Sand</span>
-            <span class="brand-badge">v2</span>
+            <span class="brand-badge">v2.2</span>
         </div>
 
         <!-- 3 voyants simples pensés pour la classe -->
@@ -36,10 +69,16 @@
                 Assistant de calibration
             </button>
             <button class="btn primary" id="btnOpenProjector">
-                Ouvrir le Projecteur ↗
+                <span>Ouvrir le Projecteur</span>
+                <svg class="ic" aria-hidden="true"><use href="#ic-external"/></svg>
             </button>
-            <button class="btn small" id="btnHelp" title="Aide rapide & dépannage">?</button>
-            <button class="btn small danger" id="btnQuit" title="Fermer proprement Magic Sand">Quitter</button>
+            <button class="btn small" id="btnHelp" title="Aide rapide & dépannage" aria-label="Aide">
+                <svg class="ic" aria-hidden="true"><use href="#ic-help"/></svg>
+            </button>
+            <button class="btn small danger" id="btnQuit" title="Fermer proprement Magic Sand">
+                <svg class="ic sm" aria-hidden="true"><use href="#ic-power"/></svg>
+                <span>Quitter</span>
+            </button>
         </div>
     </header>
 
@@ -78,8 +117,13 @@
                 </div>
 
                 <div class="btn-row" style="flex: 0 0 auto;">
+                    <button class="btn small" id="btnProfileMode" title="Afficher une coupe topographique 2D en direct entre deux points A et B">
+                        <svg class="ic" aria-hidden="true"><use href="#ic-profile"/></svg>
+                        <span>Coupe 2D</span>
+                    </button>
                     <button class="btn small" id="btnDrawRoi" title="Cliquer-glisser pour délimiter la zone du bac à sable">
-                        Délimiter le bac (ROI)
+                        <svg class="ic sm" aria-hidden="true"><use href="#ic-crop"/></svg>
+                        <span>Délimiter le bac (ROI)</span>
                     </button>
                     <button class="btn small" id="btnResetRoi" title="Utiliser toute l'image de la Kinect">
                         Toute l'image
@@ -98,6 +142,35 @@
                 <span id="txtCursorElev">Altitude : —</span>
             </div>
 
+            <!-- Profil topographique 2D en direct (coupe A -> B) -->
+            <div class="profile-panel hidden" id="profilePanel">
+                <div class="profile-header">
+                    <div class="profile-title-wrap">
+                        <strong style="display:inline-flex;align-items:center;gap:6px;">
+                            <svg class="ic" style="color:var(--accent);" aria-hidden="true"><use href="#ic-profile"/></svg>
+                            <span>Coupe topographique 2D (A → B)</span>
+                        </strong>
+                        <span class="profile-stats" id="txtProfileStats">Glissez A ou B sur la carte</span>
+                    </div>
+                    <div class="profile-controls">
+                        <select class="select-input profile-scale" id="selProfileScale" title="Échelle pédagogique des altitudes">
+                            <option value="1">Réel (mm)</option>
+                            <option value="10" selected>1 cm = 100 m</option>
+                            <option value="25">1 cm = 250 m</option>
+                            <option value="50">1 cm = 500 m</option>
+                        </select>
+                        <label class="profile-chk" title="Afficher la ligne lumineuse A→B sur le vidéoprojecteur">
+                            <input type="checkbox" id="chkProfileProject" checked />
+                            <span>Projeter A→B</span>
+                        </label>
+                        <button class="btn small" id="btnProfileClose" title="Fermer la coupe 2D" aria-label="Fermer">
+                            <svg class="ic sm" aria-hidden="true"><use href="#ic-x"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <canvas id="profileCanvas" width="640" height="156"></canvas>
+            </div>
+
             <!-- Outils bac virtuel (affichés uniquement en mode simulateur) -->
             <div class="btn-row hidden" id="simTools">
                 <button class="btn small" id="btnSimReset">Réinitialiser le paysage</button>
@@ -108,26 +181,20 @@
             </div>
         </section>
 
-        <!-- Panneau de droite : Contrôles Classe + Réglages avancés -->
+        <!-- Panneau de droite : Projection fixe + 4 onglets compacts sans scroll -->
         <aside class="sidebar">
-            <!-- Mode Projection -->
+            <!-- Toujours visible : Projection + Niveau de l'eau -->
             <div class="card">
                 <h2>Projection sur le bac</h2>
                 <div class="mode-grid">
-                    <button class="btn" data-proj="topo">▶ Lancer (Topo)</button>
-                    <button class="btn" data-proj="pause_black">⏸ Pause (Noir)</button>
-                    <button class="btn" data-proj="setup_white">⬜ Réglage (Blanc)</button>
-                    <button class="btn" data-proj="calibration_grid">▦ Mire (4 coins)</button>
+                    <button class="btn small" data-proj="topo"><svg class="ic sm" aria-hidden="true"><use href="#ic-play"/></svg><span>Lancer (Topo)</span></button>
+                    <button class="btn small" data-proj="pause_black"><svg class="ic sm" aria-hidden="true"><use href="#ic-pause"/></svg><span>Pause (Noir)</span></button>
+                    <button class="btn small" data-proj="setup_white"><svg class="ic sm" aria-hidden="true"><use href="#ic-square"/></svg><span>Réglage (Blanc)</span></button>
+                    <button class="btn small" data-proj="calibration_grid"><svg class="ic sm" aria-hidden="true"><use href="#ic-grid"/></svg><span>Mire (4 coins)</span></button>
                 </div>
-                <button class="btn success" id="btnCalibratePlane">
+                <button class="btn small success" id="btnCalibratePlane">
                     Calibrer le sol plat (plan de base)
                 </button>
-            </div>
-
-            <!-- Réglages rapides Classe -->
-            <div class="card">
-                <h2>Réglages rapides</h2>
-
                 <div class="control-row">
                     <div class="control-header">
                         <span>Niveau de l'eau</span>
@@ -135,125 +202,230 @@
                     </div>
                     <input type="range" id="rngSeaLevel" min="-200" max="200" step="1" value="0" />
                 </div>
-
-                <label class="toggle-row">
-                    <span>Courbes de niveau</span>
-                    <input type="checkbox" id="chkContours" checked />
-                </label>
-
-                <div class="control-row">
-                    <div class="control-header">
-                        <span>Espacement des courbes</span>
-                        <strong id="valContourInterval">20 mm</strong>
-                    </div>
-                    <input type="range" id="rngContourInterval" min="5" max="80" step="5" value="20" />
-                </div>
-
-                <label class="toggle-row">
-                    <span>Relief ombré 3D</span>
-                    <input type="checkbox" id="chkHillshade" checked />
-                </label>
             </div>
 
-            <!-- Les 3 Jeux de Magic-Sand + Addon Pluie & Eau -->
-            <div class="card">
-                <h2>Jeux éducatifs (Magic-Sand)</h2>
-                <div class="mode-grid">
-                    <button class="btn small mode-active" id="btnGameNone" data-game="none">🗺️ Libre</button>
-                    <button class="btn small" id="btnGameMothers" data-game="mothers">🐟 Mamans</button>
-                    <button class="btn small" id="btnGame2P" data-game="sandimals_2p">🦈 2 Joueurs</button>
-                    <button class="btn small" id="btnGameIsland" data-game="island">🏝️ Îles</button>
+            <!-- 4 onglets compacts -->
+            <div class="sidebar-tabs" id="sidebarTabs" role="tablist">
+                <button class="sidebar-tab active" data-stab="landscape" role="tab">
+                    <svg class="ic sm" aria-hidden="true"><use href="#ic-mountain"/></svg><span>Paysage</span>
+                </button>
+                <button class="sidebar-tab" data-stab="games" role="tab">
+                    <svg class="ic sm" aria-hidden="true"><use href="#ic-gamepad"/></svg><span>Jeux</span>
+                </button>
+                <button class="sidebar-tab" data-stab="aruco" role="tab">
+                    <svg class="ic sm" aria-hidden="true"><use href="#ic-cube"/></svg><span>ArUco</span>
+                    <span class="tab-badge hidden" id="arucoTabCount">0</span>
+                </button>
+                <button class="sidebar-tab" data-stab="advanced" role="tab">
+                    <svg class="ic sm" aria-hidden="true"><use href="#ic-sliders"/></svg><span>Avancé</span>
+                </button>
+            </div>
+
+            <!-- Onglet 1 : Paysage, Thèmes & Pluie/Rivières -->
+            <div class="sidebar-pane" id="stab-landscape">
+                <div class="card">
+                    <h2>Thème visuel</h2>
+                    <div class="theme-list" id="themeList"></div>
                 </div>
 
-                <!-- Options Jeu 1 : Les Animaux et leurs Mamans -->
-                <div class="game-subpanel hidden" id="panelMothers">
+                <div class="card">
+                    <h2>Addon : Pluie & Rivières</h2>
+                    <label class="toggle-row">
+                        <span>Activer l'écoulement d'eau</span>
+                        <input type="checkbox" id="chkWaterEnabled" />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Nuages & précipitations mobiles</span>
+                        <input type="checkbox" id="chkWaterRain" />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Nuage sous la main (main au-dessus du bac)</span>
+                        <input type="checkbox" id="chkWaterHand" checked />
+                    </label>
+                    <label class="toggle-row">
+                        <span>Sources de montagne (rivières continues)</span>
+                        <input type="checkbox" id="chkWaterSprings" />
+                    </label>
+                    <div class="btn-row">
+                        <button class="btn small primary" id="btnRainstorm"><svg class="ic sm" aria-hidden="true"><use href="#ic-cloud-rain"/></svg><span>Averse</span></button>
+                        <button class="btn small" id="btnFlood"><svg class="ic sm" aria-hidden="true"><use href="#ic-waves"/></svg><span>Crue</span></button>
+                        <button class="btn small" id="btnWaterClear"><svg class="ic sm" aria-hidden="true"><use href="#ic-sun"/></svg><span>Sécher</span></button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Relief & Courbes</h2>
+                    <label class="toggle-row">
+                        <span>Courbes de niveau</span>
+                        <input type="checkbox" id="chkContours" checked />
+                    </label>
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Espacement des courbes</span>
+                            <strong id="valContourInterval">20 mm</strong>
+                        </div>
+                        <input type="range" id="rngContourInterval" min="5" max="80" step="5" value="20" />
+                    </div>
+                    <label class="toggle-row">
+                        <span>Relief ombré 3D</span>
+                        <input type="checkbox" id="chkHillshade" checked />
+                    </label>
+                </div>
+            </div>
+
+            <!-- Onglet 2 : Les 3 Jeux éducatifs -->
+            <div class="sidebar-pane hidden" id="stab-games">
+                <div class="card">
+                    <h2>Jeux éducatifs (Magic-Sand)</h2>
+                    <div class="mode-grid">
+                        <button class="btn small mode-active" id="btnGameNone" data-game="none"><svg class="ic sm" aria-hidden="true"><use href="#ic-map"/></svg><span>Libre</span></button>
+                        <button class="btn small" id="btnGameMothers" data-game="mothers"><svg class="ic sm" aria-hidden="true"><use href="#ic-fish"/></svg><span>Mamans</span></button>
+                        <button class="btn small" id="btnGame2P" data-game="sandimals_2p"><svg class="ic sm" aria-hidden="true"><use href="#ic-users"/></svg><span>2 Joueurs</span></button>
+                        <button class="btn small" id="btnGameIsland" data-game="island"><svg class="ic sm" aria-hidden="true"><use href="#ic-island"/></svg><span>Îles</span></button>
+                    </div>
+
+                    <div class="game-subpanel hidden" id="panelMothers">
+                        <div class="game-info">
+                            Creusez des rivières et bâtissez des ponts pour aider les poissons et les lapins à retrouver leurs mamans !
+                        </div>
+                        <div class="btn-row">
+                            <button class="btn small primary" id="btnRelocateMothers">Déplacer les mamans</button>
+                            <button class="btn small" id="btnRestartMothers">Recommencer</button>
+                        </div>
+                    </div>
+
+                    <div class="game-subpanel hidden" id="panel2P">
+                        <div class="game-info">
+                            Bac séparé en 2 : attirez le maximum de poissons (nourriture) et de lapins (peaux) de votre côté !
+                        </div>
+                        <div class="btn-row">
+                            <select class="select-input" id="sel2PDiff" style="flex:1;">
+                                <option value="0">1 — Débutant (10 poissons, 0 requin)</option>
+                                <option value="1">2 — Novice (15 poissons, 1 requin)</option>
+                                <option value="2" selected>3 — Standard (20 poissons, 2 requins)</option>
+                                <option value="3">4 — Expert (30 poissons, 2 requins)</option>
+                            </select>
+                            <select class="select-input" id="sel2PDur" style="width:92px;">
+                                <option value="120">2 min</option>
+                                <option value="300" selected>5 min</option>
+                            </select>
+                        </div>
+                        <button class="btn small primary" id="btnLaunch2P">Lancer la partie 2 joueurs</button>
+                    </div>
+
+                    <div class="game-subpanel hidden" id="panelIsland">
+                        <div class="game-info">
+                            Modelez dans le sable la silhouette de l'île demandée ! Rotation & échelle ajustées automatiquement. Vert = parfait, Rouge = creuser, Jaune = ajouter.
+                        </div>
+                        <select class="select-input" id="selIsland"></select>
+                        <div class="btn-row">
+                            <select class="select-input" id="selIslandRotMode" style="flex:1;" title="Mode d'alignement par rotation">
+                                <option value="auto_45" selected>Rotation auto ±45°</option>
+                                <option value="auto_360">Rotation libre 360°</option>
+                                <option value="fixed">Orientation fixe</option>
+                            </select>
+                            <button class="btn small" id="btnIslandRot90" title="Pivoter l'orientation de base de 90°">
+                                <svg class="ic sm" aria-hidden="true"><use href="#ic-rotate"/></svg><span>90°</span>
+                            </button>
+                        </div>
+                        <div class="btn-row">
+                            <button class="btn small primary" id="btnIslandTimed">Partie chronométrée</button>
+                            <button class="btn small" id="btnIslandFree">Mode libre</button>
+                        </div>
+                        <button class="btn small success" id="btnIslandNext">Étape suivante →</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Onglet 3 : Pions ArUco & Alignement RGB -->
+            <div class="sidebar-pane hidden" id="stab-aruco">
+                <div class="card">
+                    <h2>Pions ArUco (Objets & Simulateur)</h2>
+                    <label class="toggle-row">
+                        <span>Détection caméra RGB (cubes 4×4)</span>
+                        <input type="checkbox" id="chkArucoEnabled" checked />
+                    </label>
+
+                    <div class="aruco-section-head">
+                        <span>Glisser ou cliquer pour poser</span>
+                    </div>
+                    <div class="aruco-palette" id="arucoPalette">
+                        <button class="aruco-tile" type="button" draggable="true" data-aruco-role="village" title="Glisser sur la carte ou cliquer pour poser un Village (#0–#5)">
+                            <span class="aruco-tile-icon"><svg class="ic" aria-hidden="true"><use href="#ic-home"/></svg></span>
+                            <span class="aruco-tile-meta">
+                                <span class="aruco-tile-name">Village</span>
+                                <span class="aruco-tile-sub" data-role-count="village">0 / 6 (#0–5)</span>
+                            </span>
+                        </button>
+                        <button class="aruco-tile" type="button" draggable="true" data-aruco-role="harbor" title="Glisser sur la carte ou cliquer pour poser un Port / Phare orientable (#6–#7)">
+                            <span class="aruco-tile-icon"><svg class="ic" aria-hidden="true"><use href="#ic-anchor"/></svg></span>
+                            <span class="aruco-tile-meta">
+                                <span class="aruco-tile-name">Port / Phare</span>
+                                <span class="aruco-tile-sub" data-role-count="harbor">0 / 2 (#6–7)</span>
+                            </span>
+                        </button>
+                        <button class="aruco-tile" type="button" draggable="true" data-aruco-role="water_spring" title="Glisser sur la carte ou cliquer pour poser une Source d'eau (#8–#9)">
+                            <span class="aruco-tile-icon"><svg class="ic" aria-hidden="true"><use href="#ic-droplet"/></svg></span>
+                            <span class="aruco-tile-meta">
+                                <span class="aruco-tile-name">Source d'eau</span>
+                                <span class="aruco-tile-sub" data-role-count="water_spring">0 / 2 (#8–9)</span>
+                            </span>
+                        </button>
+                        <button class="aruco-tile" type="button" draggable="true" data-aruco-role="rain_cloud" title="Glisser sur la carte ou cliquer pour poser un Nuage de pluie (#10)">
+                            <span class="aruco-tile-icon"><svg class="ic" aria-hidden="true"><use href="#ic-cloud-rain"/></svg></span>
+                            <span class="aruco-tile-meta">
+                                <span class="aruco-tile-name">Nuage</span>
+                                <span class="aruco-tile-sub" data-role-count="rain_cloud">0 / 1 (#10)</span>
+                            </span>
+                        </button>
+                        <button class="aruco-tile full" type="button" draggable="true" data-aruco-role="wind_vane" title="Glisser sur la carte ou cliquer pour poser la Girouette orientable (#11)">
+                            <span class="aruco-tile-icon"><svg class="ic" aria-hidden="true"><use href="#ic-wind"/></svg></span>
+                            <span class="aruco-tile-meta">
+                                <span class="aruco-tile-name">Girouette (vent)</span>
+                                <span class="aruco-tile-sub" data-role-count="wind_vane">0 / 1 (#11 — orientable)</span>
+                            </span>
+                        </button>
+                    </div>
+
+                    <div class="aruco-section-head">
+                        <span>Pions sur la carte</span>
+                        <button class="aruco-clear-link hidden" id="btnArucoClear" type="button" title="Retirer tous les pions virtuels">Tout retirer</button>
+                    </div>
+                    <div id="arucoStatusList" class="game-info" style="min-height:24px;">
+                        Glissez un pion sur la carte, puis déplacez-le ou pivotez sa poignée directement.
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Alignement caméra RGB (ArUco)</h2>
                     <div class="game-info">
-                        Creusez des rivières et bâtissez des ponts pour aider les poissons et les lapins à retrouver leurs mamans !
+                        Astuce : passez sur l'onglet <strong>Caméra RGB</strong> à gauche pour voir les pions détectés en direct.
                     </div>
-                    <div class="btn-row">
-                        <button class="btn small primary" id="btnRelocateMothers">Déplacer les mamans</button>
-                        <button class="btn small" id="btnRestartMothers">Recommencer</button>
+                    <label class="toggle-row">
+                        <span>Halo clair anti-ombre (projecteur)</span>
+                        <input type="checkbox" id="chkArucoPad" checked />
+                    </label>
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Décalage RGB ↔ Profondeur (X)</span>
+                            <strong id="valArucoOffX">0 px</strong>
+                        </div>
+                        <input type="range" id="rngArucoOffX" min="-40" max="40" step="1" value="0" />
                     </div>
-                </div>
-
-                <!-- Options Jeu 2 : Les Animaux du bac (2 Joueurs) -->
-                <div class="game-subpanel hidden" id="panel2P">
-                    <div class="game-info">
-                        Bac séparé en 2 : attirez le maximum de poissons (nourriture) et de lapins (peaux) de votre côté !
+                    <div class="control-row">
+                        <div class="control-header">
+                            <span>Décalage RGB ↔ Profondeur (Y)</span>
+                            <strong id="valArucoOffY">0 px</strong>
+                        </div>
+                        <input type="range" id="rngArucoOffY" min="-40" max="40" step="1" value="0" />
                     </div>
-                    <div class="btn-row">
-                        <select class="select-input" id="sel2PDiff" style="flex:1;">
-                            <option value="0">1 — Débutant (10 poissons, 0 requin)</option>
-                            <option value="1">2 — Novice (15 poissons, 1 requin)</option>
-                            <option value="2" selected>3 — Standard (20 poissons, 2 requins)</option>
-                            <option value="3">4 — Expert (30 poissons, 2 requins)</option>
-                        </select>
-                        <select class="select-input" id="sel2PDur" style="width:92px;">
-                            <option value="120">2 min</option>
-                            <option value="300" selected>5 min</option>
-                        </select>
-                    </div>
-                    <button class="btn small primary" id="btnLaunch2P">Lancer la partie 2 joueurs</button>
-                </div>
-
-                <!-- Options Jeu 3 : Façonne une Île -->
-                <div class="game-subpanel hidden" id="panelIsland">
-                    <div class="game-info">
-                        Modelez dans le sable la silhouette de l'île demandée ! Rotation & échelle ajustées automatiquement. Vert = parfait, Rouge = creuser, Jaune = ajouter.
-                    </div>
-                    <select class="select-input" id="selIsland"></select>
-                    <div class="btn-row">
-                        <select class="select-input" id="selIslandRotMode" style="flex:1;" title="Mode d'alignement par rotation">
-                            <option value="auto_45" selected>Rotation auto ±45°</option>
-                            <option value="auto_360">Rotation libre 360°</option>
-                            <option value="fixed">Orientation fixe</option>
-                        </select>
-                        <button class="btn small" id="btnIslandRot90" title="Pivoter l'orientation de base de 90°">↻ 90°</button>
-                    </div>
-                    <div class="btn-row">
-                        <button class="btn small primary" id="btnIslandTimed">Partie chronométrée</button>
-                        <button class="btn small" id="btnIslandFree">Mode libre</button>
-                    </div>
-                    <button class="btn small success" id="btnIslandNext">Étape suivante →</button>
                 </div>
             </div>
 
-            <!-- Addon Pluie & Écoulement d'eau -->
-            <div class="card">
-                <h2>Addon : Pluie & Rivières</h2>
-                <label class="toggle-row">
-                    <span>Activer l'écoulement d'eau</span>
-                    <input type="checkbox" id="chkWaterEnabled" />
-                </label>
-                <label class="toggle-row">
-                    <span>Nuages & précipitations mobiles</span>
-                    <input type="checkbox" id="chkWaterRain" />
-                </label>
-                <label class="toggle-row">
-                    <span>Nuage sous la main (main au-dessus du bac)</span>
-                    <input type="checkbox" id="chkWaterHand" checked />
-                </label>
-                <label class="toggle-row">
-                    <span>Sources de montagne (rivières continues)</span>
-                    <input type="checkbox" id="chkWaterSprings" />
-                </label>
-                <div class="btn-row">
-                    <button class="btn small primary" id="btnRainstorm">🌧️ Averse</button>
-                    <button class="btn small" id="btnFlood">🌊 Crue</button>
-                    <button class="btn small" id="btnWaterClear">☀️ Sécher</button>
-                </div>
-            </div>
-
-            <!-- Palettes / Thèmes -->
-            <div class="card">
-                <h2>Thème visuel</h2>
-                <div class="theme-list" id="themeList"></div>
-            </div>
-
-            <!-- Réglages avancés (100 % des paramètres de Magic-Sand-old) -->
-            <details class="card">
-                <summary>Réglages avancés (Kinect & Filtrage)</summary>
-                <div class="advanced-body">
+            <!-- Onglet 4 : Réglages avancés (Kinect, Moteur & Filtrage) -->
+            <div class="sidebar-pane hidden" id="stab-advanced">
+                <div class="card">
+                    <h2>Kinect & Moteur</h2>
                     <div class="control-row">
                         <div class="control-header">
                             <span>Source vidéo</span>
@@ -272,14 +444,17 @@
                         </div>
                         <input type="range" id="rngKinectTilt" min="-27" max="27" step="1" value="0" />
                         <div class="btn-row" style="margin-top:4px;">
-                            <button class="btn small" id="btnTiltDown5" title="Incliner vers le bas (-5°)">▼ -5°</button>
+                            <button class="btn small" id="btnTiltDown5" title="Incliner vers le bas (-5°)"><svg class="ic sm" aria-hidden="true"><use href="#ic-chev-down"/></svg><span>-5°</span></button>
                             <button class="btn small" id="btnTiltDown1" title="Incliner vers le bas (-1°)">-1°</button>
                             <button class="btn small" id="btnTiltZero" title="Remettre à l'horizontale (0°)">0°</button>
                             <button class="btn small" id="btnTiltUp1" title="Incliner vers le haut (+1°)">+1°</button>
-                            <button class="btn small" id="btnTiltUp5" title="Incliner vers le haut (+5°)">▲ +5°</button>
+                            <button class="btn small" id="btnTiltUp5" title="Incliner vers le haut (+5°)"><svg class="ic sm" aria-hidden="true"><use href="#ic-chev-up"/></svg><span>+5°</span></button>
                         </div>
                     </div>
+                </div>
 
+                <div class="card">
+                    <h2>Filtrage & Projecteur</h2>
                     <div class="control-row">
                         <div class="control-header">
                             <span>Lissage temporel (images)</span>
@@ -287,7 +462,6 @@
                         </div>
                         <input type="range" id="rngAvgSlots" min="1" max="30" step="1" value="12" />
                     </div>
-
                     <div class="control-row">
                         <div class="control-header">
                             <span>Plafond de détection (ignore les mains)</span>
@@ -295,7 +469,6 @@
                         </div>
                         <input type="range" id="rngCeiling" min="0" max="1500" step="10" value="450" />
                     </div>
-
                     <div class="control-row">
                         <div class="control-header">
                             <span>Plage d'altitude (± mm)</span>
@@ -339,7 +512,7 @@
                         <button class="btn small" id="btnResetAll">Par défaut</button>
                     </div>
                 </div>
-            </details>
+            </div>
         </aside>
     </main>
 
